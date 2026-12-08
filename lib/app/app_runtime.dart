@@ -1,4 +1,5 @@
 import 'data_preparation_cubit.dart';
+import '../features/items/presentation/cubit/recurring_items_cubit.dart';
 import 'package:uuid/uuid.dart';
 import '../domain/usecases/create_manual_transaction.dart';
 import '../domain/usecases/delete_transaction.dart';
@@ -97,6 +98,26 @@ class AppRuntime {
     _userId,
     refresh.refresh,
   );
+  late final recurringItems = RecurringItemsCubit(
+    repositories.recurringItems,
+    _userId,
+    () => locale.state.languageCode == 'ar',
+    refresh.refresh,
+  );
+  Timer? _recurringTimer;
+  Future<void>? _reloading;
+  bool _reloadQueued = false;
+  void setForeground(bool active) {
+    _recurringTimer?.cancel();
+    _recurringTimer = null;
+    if (active && !_closed) {
+      _recurringTimer = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => recurringItems.reload(synchronize: false),
+      );
+    }
+  }
+
   late final profile = ProfileCubit(
     repositories.profile,
     _userId,
@@ -150,12 +171,15 @@ class AppRuntime {
   final filter = TransactionFilterCubit();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   String? _previousUser;
+  bool _authenticationInitialized = false;
+  Future<void> _notificationRevocation = Future.value();
   bool _closed = false;
   List<Object?> _cardFinancialSignature = const [];
   AppRuntime(
     this.repositories, {
     this.preparationTimeout = const Duration(seconds: 20),
   }) {
+    setForeground(true);
     _subscriptions.add(auth.stream.listen(_authenticationChanged));
     _subscriptions.add(refresh.stream.listen((_) => reload()));
     _subscriptions.add(
@@ -202,7 +226,8 @@ class AppRuntime {
       event: state.event,
       hasError: state.error != null,
     );
-    if (_previousUser == state.userId) return;
+    if (_authenticationInitialized && _previousUser == state.userId) return;
+    _authenticationInitialized = true;
     _previousUser = state.userId;
     _readyUser = null;
     _preparationGeneration++;
@@ -213,6 +238,11 @@ class AppRuntime {
     // Never retain a previous account's values during a new account's load.
     finance.clear(FinanceSnapshot.empty());
     items.clear(const ItemsSnapshot());
+    recurringItems.clear();
+    _notificationRevocation = (() async {
+      await repositories.bindNotificationUser?.call(null);
+      await repositories.recurringItems?.cancelNotifications();
+    })().catchError((Object _) {});
     cards.clear(const []);
     profile.clear(null);
     budgets.clear(const []);
@@ -238,6 +268,10 @@ class AppRuntime {
     sms.stop();
     try {
       await (() async {
+        if (repositories.bindNotificationUser != null ||
+            repositories.recurringItems != null) {
+          await _notificationRevocation;
+        }
         await _preparations.putIfAbsent(
           user,
           () => Future<void>.sync(() => repositories.prepareUser?.call(user))
@@ -264,7 +298,12 @@ class AppRuntime {
         return;
       }
       _readyUser = user;
-      if (_closed || generation != _preparationGeneration) return;
+      await repositories.bindNotificationUser?.call(user);
+      if (_closed ||
+          generation != _preparationGeneration ||
+          auth.state.userId != user) {
+        return;
+      }
       preparation.ready(user);
       sms.start();
       await reload();
@@ -281,6 +320,27 @@ class AppRuntime {
 
   Future<void> reload() async {
     if (_closed || _userId() == null) return;
+    if (_reloading != null) {
+      _reloadQueued = true;
+      await _reloading;
+      return;
+    }
+    _reloading = _reloadLoop();
+    try {
+      await _reloading;
+    } finally {
+      _reloading = null;
+    }
+  }
+
+  Future<void> _reloadLoop() async {
+    do {
+      _reloadQueued = false;
+      await _reloadSnapshot();
+    } while (_reloadQueued && !_closed && _userId() != null);
+  }
+
+  Future<void> _reloadSnapshot() async {
     // Salary plans are card-scoped. Refresh the selected-card snapshot before
     // asking the salary cubit which plan belongs to the current screen.
     await cards.reload();
@@ -293,10 +353,12 @@ class AppRuntime {
       cash.reload(),
     ]);
     await salary.reload();
+    await recurringItems.reload();
   }
 
   Future<void> close() async {
     _closed = true;
+    _recurringTimer?.cancel();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -312,6 +374,7 @@ class AppRuntime {
       cards,
       finance,
       items,
+      recurringItems,
       profile,
       budgets,
       analytics,

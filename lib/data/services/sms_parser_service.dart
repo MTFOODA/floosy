@@ -63,8 +63,6 @@ class ParsedSms {
     required this.needsReview,
     required this.preview,
   });
-
-  bool get hasBank => bankId != null;
 }
 
 /// Confidence-based SMS parser supporting Arabic and English patterns.
@@ -316,12 +314,6 @@ class SMSParser {
       }
     }
     return null;
-  }
-
-  /// Convenience method kept for compatibility.
-  static bool matchesBankPattern(String sms, Bank bank) {
-    final detected = detectBank(sender: null, body: sms, knownBanks: [bank]);
-    return detected != null;
   }
 
   // ── Amount extraction ──────────────────────────────────────────────────────
@@ -1062,6 +1054,15 @@ class SMSParser {
   }
 
   static String? _extractCardLast4(String s) {
+    // Account masks can expose four trailing digits too; they are never card
+    // identities. Keep explicit card-label matching below on the original text.
+    final account = accountToken(s);
+    final maskText = account == null
+        ? s
+        : s.replaceAll(
+            RegExp(RegExp.escape(account), caseSensitive: false),
+            '',
+          );
     // Egyptian bank SMS expose the card's LAST FOUR digits in EITHER mask
     // layout, and both are genuine last-four values:
     //
@@ -1083,7 +1084,7 @@ class SMSParser {
       RegExp(r'(?<![A-Z0-9])[X]{2,}\s*(\d{4})(?!\d)', caseSensitive: false),
     ];
     for (final pattern in maskPatterns) {
-      final match = pattern.firstMatch(s);
+      final match = pattern.firstMatch(maskText);
       // A leading mask means the digits the bank chose to reveal, which is
       // exactly a last 4.
       if (match != null) return match.group(1);

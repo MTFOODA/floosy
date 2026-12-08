@@ -12,6 +12,7 @@ class AppRoutes {
   static const String addTransaction = '/transactions/add';
   static const String pocketCash = '/pocket-cash';
   static const String items = '/items';
+  static const String notifications = '/notifications';
   static const String budgets = '/budgets';
   static const String analytics = '/analytics';
   static const String aiChat = '/ai';

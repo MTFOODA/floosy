@@ -106,3 +106,9 @@ test/fixtures/device_floosy.db*
 /sms.txt
 /test/fixtures/bank_sms_samples.json
 /test/sms_request_regression_test.dart
+
+# Local build reports, previews and personal planning documents
+/output/
+/artifacts/
+/tmp/
+/Floosy_Secure_Vault_Implementation_Plan.docx

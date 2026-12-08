@@ -55,77 +55,6 @@ class MoneyLocalDataSource {
     return updated;
   }
 
-  /// Applies a user-CONFIRMED card identity to the edited transaction AND to
-  /// every transaction that provably shares it, inside ONE Drift transaction.
-  ///
-  /// This is THE authoritative local write for the "Edit -> type Last 4 -> Save"
-  /// flow, and it persists BOTH halves of the identity:
-  ///
-  ///     card_last4 = confirmedLast4
-  ///     card_id    = confirmedCardId
-  ///
-  /// Persisting only `card_id` is not enough. The Last 4 the user typed is
-  /// *itself* the confirmed value, and the UI, the red-dot indicator and the
-  /// per-card balances all read `card_last4`; a Last 4 that only ever reached
-  /// Supabase — or only the widget's in-memory copy — is a value the user never
-  /// really saved.
-  ///
-  /// The two write groups are deliberately different:
-  ///
-  ///  * the EDITED row is written unconditionally. The user explicitly confirmed
-  ///    this exact transaction, so there is no ambiguity to preserve, and this is
-  ///    what makes an edited `CIB + NULL` row immediately become `CIB + 1234`.
-  ///    It is also what repairs a row that already carried a `card_id` without
-  ///    the matching `card_last4`.
-  ///  * the PROPAGATED rows are restricted to `card_id IS NULL`, so an existing
-  ///    explicit assignment is never overwritten. Reinforcing their already
-  ///    identical `card_last4` is a no-op, not a change of meaning.
-  ///
-  /// Returns the number of rows written, counted only after the transaction
-  /// commits. One commit means the edited row and its propagation targets can
-  /// never be half-applied.
-  Future<int> applyConfirmedCardIdentity({
-    required String transactionId,
-    required String cardId,
-    required String last4,
-    List<String> propagatedTransactionIds = const [],
-  }) async {
-    var written = 0;
-    await _db.transaction(() async {
-      // 1. The transaction the user explicitly edited/confirmed.
-      written +=
-          await (_db.update(
-            _db.transactions,
-          )..where((t) => t.id.equals(transactionId))).write(
-            db.TransactionsCompanion(
-              cardLast4: Value(last4),
-              cardId: Value(cardId),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-
-      // 2. The other rows proven to carry the same identity. `card_id IS NULL`
-      //    is re-checked INSIDE the transaction so a row that gained an
-      //    explicit assignment between planning and writing is left alone.
-      final others = propagatedTransactionIds
-          .where((id) => id != transactionId)
-          .toList(growable: false);
-      if (others.isNotEmpty) {
-        written +=
-            await (_db.update(
-              _db.transactions,
-            )..where((t) => t.id.isIn(others) & t.cardId.isNull())).write(
-              db.TransactionsCompanion(
-                cardLast4: Value(last4),
-                cardId: Value(cardId),
-                updatedAt: Value(DateTime.now()),
-              ),
-            );
-      }
-    });
-    return written;
-  }
-
   /// The transaction ids of [userId] that have NO card last 4 recorded, whose
   /// originating SMS detection record positively names one of [bankNames], and
   /// whose canonical transaction type is [type].
@@ -352,45 +281,6 @@ class MoneyLocalDataSource {
       siblingCardRows: siblingCardRows,
       smsRows: smsRows,
     );
-  }
-
-  /// Ids of the user's transactions that are still awaiting a card assignment.
-  /// Used to scope propagation to unresolved rows only.
-  Future<List<String>> getUnlinkedTransactionIds(String userId) async {
-    final rows = await (_db.select(
-      _db.transactions,
-    )..where((t) => t.userId.equals(userId) & t.cardId.isNull())).get();
-    return rows.map((r) => r.id).toList();
-  }
-
-  /// The unresolved transactions of [userId] that already carry [last4].
-  ///
-  /// This is the DATABASE half of propagation. The WHERE clause is explicit
-  /// and is deliberately NOT "last4 only":
-  ///
-  ///     user_id = :userId
-  ///     AND card_id IS NULL            (never touch an explicit assignment)
-  ///     AND card_last4 = :last4        (exact four-digit match)
-  ///
-  /// The bank equality is applied by the caller on top of this result,
-  /// because the transaction row does not carry a bank column (the detected
-  /// bank lives on the sms_messages detection record and needs normalisation,
-  /// which cannot be expressed as a plain SQL comparison). Narrowing in SQL
-  /// first keeps the set small and makes the "same last4, unresolved, same
-  /// user" part of the rule a real indexed query rather than a full scan.
-  Future<List<String>> findUnresolvedIdsForLast4({
-    required String userId,
-    required String last4,
-  }) async {
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  t.cardId.isNull() &
-                  t.cardLast4.equals(last4),
-            ))
-            .get();
-    return rows.map((r) => r.id).toList();
   }
 
   // ── Monthly income ─────────────────────────────────────────────────────────
@@ -646,48 +536,6 @@ class MoneyLocalDataSource {
         );
   }
 
-  Future<void> queueItemCashSync(String userId, String transactionId) async {
-    await _db
-        .into(_db.syncQueue)
-        .insert(
-          db.SyncQueueCompanion.insert(
-            id: 'item-cash-$transactionId',
-            userId: userId,
-            entityType: 'item_cash_movement',
-            entityId: transactionId,
-            operation: 'insert',
-          ),
-          mode: InsertMode.insertOrIgnore,
-        );
-  }
-
-  Future<List<String>> pendingItemCashSync(String userId) async {
-    final rows =
-        await (_db.select(_db.syncQueue)
-              ..where(
-                (t) =>
-                    t.userId.equals(userId) &
-                    t.entityType.equals('item_cash_movement') &
-                    t.status.equals('pending'),
-              )
-              ..limit(50))
-            .get();
-    return rows.map((r) => r.entityId).toList();
-  }
-
-  Future<void> markItemCashSynced(String userId, String transactionId) async {
-    await (_db.update(_db.syncQueue)..where(
-          (t) =>
-              t.userId.equals(userId) & t.id.equals('item-cash-$transactionId'),
-        ))
-        .write(
-          db.SyncQueueCompanion(
-            status: const Value('synced'),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-  }
-
   /// Count confirmed purchases only; orphaned/cancelled usage is excluded.
   Future<Map<String, int>> getConfirmedItemUsageCounts(
     String userId,
@@ -792,31 +640,6 @@ class MoneyLocalDataSource {
     return total;
   }
 
-  /// Sum of confirmed incoming money transactions for a month
-  /// (salary via type=income plus incoming transfers).
-  Future<int> getIncomingForMonth(String userId, int year, int month) async {
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  t.status.equals('TransactionStatus.confirmed') &
-                  t.transactionDate.isBiggerOrEqualValue(start) &
-                  t.transactionDate.isSmallerThanValue(end),
-            ))
-            .get();
-    var total = 0;
-    for (final row in rows) {
-      final type = _parseTransactionType(row.type);
-      if (type == models.TransactionType.income ||
-          type == models.TransactionType.transfer_in) {
-        total += row.amountMinor;
-      }
-    }
-    return total;
-  }
-
   /// Sum of deducted money for a specific card in a month.
   ///
   /// Ownership is decided by the CALLER and expressed with two explicit flags,
@@ -901,129 +724,6 @@ class MoneyLocalDataSource {
       total += row.amountMinor;
     }
     return total;
-  }
-
-  /// Sum of incoming money for a specific card in a month
-  Future<int> getIncomingForCard(
-    String userId,
-    String cardLast4,
-    int year,
-    int month, {
-    String? cardId,
-  }) async {
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  (cardId == null
-                      ? t.cardLast4.equals(cardLast4)
-                      : t.cardId.equals(cardId)) &
-                  t.status.equals('TransactionStatus.confirmed') &
-                  t.transactionDate.isBiggerOrEqualValue(start) &
-                  t.transactionDate.isSmallerThanValue(end) &
-                  t.type.isIn([
-                    'TransactionType.income',
-                    'TransactionType.transfer_in',
-                    'TransactionType.refund',
-                  ]),
-            ))
-            .get();
-    var total = 0;
-    for (final row in rows) {
-      total += row.amountMinor;
-    }
-    return total;
-  }
-
-  /// Sum of cash expenses (type=cash_expense) for a specific card in a month.
-  Future<int> getCardCashSpending(
-    String userId,
-    String cardLast4,
-    int year,
-    int month, {
-    String? cardId,
-  }) async {
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  (cardId == null
-                      ? t.cardLast4.equals(cardLast4)
-                      : t.cardId.equals(cardId)) &
-                  t.status.equals('TransactionStatus.confirmed') &
-                  t.transactionDate.isBiggerOrEqualValue(start) &
-                  t.transactionDate.isSmallerThanValue(end) &
-                  t.type.equals(models.TransactionType.cash_expense.toString()),
-            ))
-            .get();
-    var total = 0;
-    for (final row in rows) {
-      total += row.amountMinor;
-    }
-    return total;
-  }
-
-  /// Sum of confirmed incoming-money transactions (income / received
-  /// transfers) that are NOT already reflected in a bank-account balance via
-  /// a linked ledger movement.
-  ///
-  /// `recordSmsTransaction` only creates a `bank_movements` row when the SMS
-  /// matched a linked bank account (or a monthly income was tied to an
-  /// account). Everything else — SMS received with no linked account, manual
-  /// "Add Transaction" entries — lives ONLY in `transactions`, so the
-  /// Dashboard "My Balance" card (which is derived from bank balances) would
-  /// silently hide it. This method adds exactly those rows back.
-  Future<int> getUnrepresentedIncomingSum(String userId) async {
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  t.status.equals('TransactionStatus.confirmed') &
-                  (t.type.equals('TransactionType.income') |
-                      t.type.equals('TransactionType.transfer_in')),
-            ))
-            .get();
-    final movements = await getBankMovements(userId);
-    final referenced = movements
-        .where((m) => m.referenceId != null && m.referenceId!.isNotEmpty)
-        .map((m) => m.referenceId!)
-        .toSet();
-    var total = 0;
-    for (final row in rows) {
-      // Already counted through an account ledger movement → skip to avoid
-      // double counting (the bank balance already includes that money).
-      if (referenced.contains(row.id)) continue;
-      total += row.amountMinor;
-    }
-    return total;
-  }
-
-  /// Confirmed transactions in a month grouped by type name.
-  Future<Map<String, int>> getMonthlyBreakdown(
-    String userId,
-    int year,
-    int month,
-  ) async {
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
-    final rows =
-        await (_db.select(_db.transactions)..where(
-              (t) =>
-                  t.userId.equals(userId) &
-                  t.status.equals('TransactionStatus.confirmed') &
-                  t.transactionDate.isBiggerOrEqualValue(start) &
-                  t.transactionDate.isSmallerThanValue(end),
-            ))
-            .get();
-    final result = <String, int>{};
-    for (final row in rows) {
-      result[row.type] = (result[row.type] ?? 0) + row.amountMinor;
-    }
-    return result;
   }
 
   Future<int> getMonthlyIncomeSum(String userId, int year, int month) async {
@@ -1179,9 +879,6 @@ class BankScopedIdentityWriteResult {
     this.siblingCardRows = 0,
     this.smsRows = 0,
   });
-
-  /// Every transaction row the confirmation touched.
-  int get totalTransactions => editedRows + siblingLast4Rows;
 
   bool get wroteAnything =>
       editedRows > 0 || siblingLast4Rows > 0 || smsRows > 0;

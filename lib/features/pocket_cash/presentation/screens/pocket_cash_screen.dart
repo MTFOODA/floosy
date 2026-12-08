@@ -73,8 +73,10 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
                 ),
                 child: Column(
                   children: [
-                    Text(l['currentBalance'],
-                        style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      l['currentBalance'],
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       '${_formatMinor(balance)} ${l.currencySymbol('EGP')}',
@@ -88,12 +90,16 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
                 ),
               ),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(l['cashMovements'],
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    l['cashMovements'],
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
               Expanded(child: _buildMovements(movements)),
@@ -104,12 +110,16 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
     );
   }
 
-  String _movementLabel(AppLocalizations l, String type) => l[switch(type) {
-    'atm_withdrawal' => 'movementAtm', 'cash_expense' => 'movementCashExpense',
-    'income' => 'movementIncome', 'in' || 'manual_in' => 'movementIn',
-    'out' || 'manual_out' => 'movementOut', 'item_purchase' => 'movementItemPurchase',
-    _ => 'movementAdjustment',
-  }];
+  String _movementLabel(AppLocalizations l, String type) =>
+      l[switch (type) {
+        'atm_withdrawal' => 'movementAtm',
+        'cash_expense' => 'movementCashExpense',
+        'income' => 'movementIncome',
+        'in' || 'manual_in' => 'movementIn',
+        'out' || 'manual_out' => 'movementOut',
+        'item_purchase' => 'movementItemPurchase',
+        _ => 'movementAdjustment',
+      }];
 
   Widget _buildMovements(List<CashMovement> movements) {
     final l = AppLocalizations.s(context);
@@ -117,7 +127,7 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
       return Center(child: Text(l['noMovements']));
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       itemCount: movements.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -127,8 +137,9 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
           child: ListTile(
             leading: Icon(_movementIcon(m.type)),
             title: Text(m.description ?? _movementLabel(l, m.type)),
-            subtitle:
-                Text(m.movementDate.toLocal().toString().substring(0, 16)),
+            subtitle: Text(
+              m.movementDate.toLocal().toString().substring(0, 16),
+            ),
             trailing: Text(
               '${inflow ? '+' : '-'}${_formatMinor(m.amountMinor)}',
               style: TextStyle(

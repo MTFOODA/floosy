@@ -135,10 +135,6 @@ class SmsPollingService extends WidgetsBindingObserver
   /// Number of scans this service completed (diagnostics/tests).
   int get scansCompleted => _scansCompleted;
 
-  /// True while a historical/backfill walk is unfinished for [userId].
-  bool isBackfillPending(String userId) =>
-      (_stateCache[userId] ?? SmsSyncState.empty).isWalking;
-
   /// Starts the 5-second polling once. Safe to call multiple times — extra
   /// calls are ignored (exactly one timer, ever). An immediate first cycle runs
   /// so OPENING THE APP checks for new bank/wallet SMS right away (and performs
@@ -164,14 +160,6 @@ class SmsPollingService extends WidgetsBindingObserver
     _started = false;
     WidgetsBinding.instance.removeObserver(this);
     logInfo('SMS_POLLING_STOP');
-  }
-
-  /// Forgets the persisted watermark for [userId] (data-reset flow) so the next
-  /// scan performs a fresh historical ingest.
-  Future<void> resetSyncState(String userId) async {
-    _stateCache.remove(userId);
-    await syncStateStore.clear(userId);
-    logInfo('SMS_SYNC_STATE_RESET userId=$userId');
   }
 
   @override

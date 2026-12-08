@@ -132,25 +132,6 @@ class TransactionLocalDataSource {
     await (_db.delete(_db.transactions)..where((t) => t.id.equals(id))).go();
   }
 
-  /// Get transactions filtered by card_id
-  Future<List<Transaction>> getTransactionsByCardId(
-    String userId,
-    String cardId,
-  ) async {
-    final rows =
-        await (_db.select(_db.transactions)
-              ..where((t) => t.userId.equals(userId) & t.cardId.equals(cardId))
-              ..orderBy([
-                (t) => OrderingTerm(
-                  expression: t.transactionDate,
-                  mode: OrderingMode.desc,
-                ),
-              ]))
-            .get();
-
-    return rows.map((row) => _mapRowToTransaction(row)).toList();
-  }
-
   /// Get deducted money (purchases + cash expenses + transfers sent) for a specific card in current month
   Future<int> getDeductedForCard(
     String userId,
@@ -166,6 +147,7 @@ class TransactionLocalDataSource {
               (t) =>
                   t.userId.equals(userId) &
                   t.cardId.equals(cardId) &
+                  t.status.equals(TransactionStatus.confirmed.toString()) &
                   t.transactionDate.isBiggerOrEqualValue(startDate) &
                   t.transactionDate.isSmallerThanValue(endDate) &
                   t.type.isIn([
@@ -194,6 +176,7 @@ class TransactionLocalDataSource {
               (t) =>
                   t.userId.equals(userId) &
                   t.cardId.equals(cardId) &
+                  t.status.equals(TransactionStatus.confirmed.toString()) &
                   t.transactionDate.isBiggerOrEqualValue(startDate) &
                   t.transactionDate.isSmallerThanValue(endDate) &
                   t.type.equals(TransactionType.atm_withdrawal.toString()),

@@ -128,8 +128,6 @@ class SelectedCardCubit extends Cubit<CardSelection> {
     await _save;
   }
 
-  Future<void> setSelectedCardLast4(String? last4) =>
-      setSelectedCard(last4, bankName: state.bankName);
   Future<void> clear() => setSelectedCard(null);
   Future<void> reconcile(List<String> last4s) async {
     await ready;

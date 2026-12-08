@@ -15,6 +15,7 @@ const _controls = [
   'test-reset-2026-11-21',
   'sms-current-month-history-v1',
   'sms-promotion-repair-v1',
+  'sms-settlement-review-v1',
 ];
 
 List<int> _random(int size) {

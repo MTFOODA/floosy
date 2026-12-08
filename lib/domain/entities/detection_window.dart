@@ -29,20 +29,4 @@ class DetectionWindow {
 
   @override
   String toString() => 'DetectionWindow(start=$start, end=$end)';
-
-  /// True when [instant] falls inside this window. If both bounds are null,
-  /// everything is contained.
-  bool containsDateTime(DateTime instant) {
-    if (start != null && instant.isBefore(start!)) return false;
-    if (end != null && instant.isAfter(end!)) return false;
-    return true;
-  }
-
-  /// Approximate number of days spanned by this window.
-  /// Unbounded (null) sides count as 30 days per side for estimation.
-  int get durationInDays {
-    final s = start ?? DateTime.now().subtract(const Duration(days: 30));
-    final e = end ?? DateTime.now().add(const Duration(days: 30));
-    return e.difference(s).inDays.clamp(1, 3650);
-  }
 }

@@ -99,6 +99,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               Text(l['typeLabel'], style: context.fc.bodyTextSmall),
               const SizedBox(height: 8),
               DropdownButtonFormField<TransactionType>(
+                isExpanded: true,
                 initialValue: _type,
                 dropdownColor: context.fc.primarySurface,
                 style: TextStyle(fontSize: 14, color: context.fc.textPrimary),
@@ -148,6 +149,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               Text(l['currencyLabel'], style: context.fc.bodyTextSmall),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _currency,
                 dropdownColor: context.fc.primarySurface,
                 style: TextStyle(fontSize: 14, color: context.fc.textPrimary),

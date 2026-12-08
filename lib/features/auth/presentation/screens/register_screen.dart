@@ -259,9 +259,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 50),
+              const SizedBox(height: 12),
               const AuthBrandHeader(),
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
               const AuthModeSwitch(register: true),
               const SizedBox(height: 28),
               if (_errorMessage != null)
@@ -300,7 +300,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               _buildPasswordField(),
               const SizedBox(height: 28),
               _buildButton(l),
-              const SizedBox(height: 40),
+              const SizedBox(height: 20),
               Center(
                 child: Wrap(
                   alignment: WrapAlignment.center,

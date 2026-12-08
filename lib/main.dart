@@ -16,6 +16,8 @@ import 'config/supabase_config.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/services/sms_permission_service.dart';
 import 'core/widgets/auth/biometric_gate.dart';
+import 'features/items/presentation/cubit/recurring_items_cubit.dart';
+import 'app/data_preparation_cubit.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,6 +62,19 @@ class _FloosyAppState extends State<FloosyApp> {
   bool _smsPermissionRequested = false;
   late final AppRouterController _router;
   late final SmsCubit _sms;
+  void _openItemNotification() {
+    final runtime = context.read<AppRuntime>();
+    if (runtime.recurringItems.state.action == null ||
+        runtime.lock.state.required ||
+        runtime.auth.state.userId == null ||
+        runtime.preparation.state.loading ||
+        runtime.preparation.state.failed) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _router.router.go(AppRoutes.notifications);
+    });
+  }
 
   @override
   void initState() {
@@ -102,24 +117,37 @@ class _FloosyAppState extends State<FloosyApp> {
     final locale = context.watch<LocaleCubit>().state;
     final themeMode = context.watch<ThemeModeCubit>().state;
 
-    return MaterialApp.router(
-      title: 'Floosy',
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      debugShowCheckedModeBanner: false,
-      routerConfig: appRouter,
-      builder: (context, child) => BiometricGate(
-        child: LocalDataGate(child: child ?? const SizedBox.shrink()),
-      ),
-      locale: locale,
-      supportedLocales: supportedLocales,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<RecurringItemsCubit, RecurringItemsState>(
+          listener: (_, __) => _openItemNotification(),
+        ),
+        BlocListener<AppLockCubit, AppLockState>(
+          listener: (_, __) => _openItemNotification(),
+        ),
+        BlocListener<DataPreparationCubit, DataPreparationState>(
+          listener: (_, __) => _openItemNotification(),
+        ),
       ],
+      child: MaterialApp.router(
+        title: 'Floosy',
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: themeMode,
+        debugShowCheckedModeBanner: false,
+        routerConfig: appRouter,
+        builder: (context, child) => BiometricGate(
+          child: LocalDataGate(child: child ?? const SizedBox.shrink()),
+        ),
+        locale: locale,
+        supportedLocales: supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+      ),
     );
   }
 }

@@ -88,60 +88,62 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
       },
       child: Scaffold(
         body: widget.child,
-        extendBody: true,
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: context.fc.navBackground.withValues(alpha: 0.94),
-            border: Border(
-              top: BorderSide(color: context.fc.borderLight, width: 1),
-            ),
-          ),
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomPad),
-                child: SizedBox(
-                  height: 72,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _NavItem(
-                        icon: Icons.smart_toy_rounded,
-                        label: labels[0],
-                        isActive: _currentIndex == 0,
-                        onTap: () => _onTap(0),
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : Container(
+                decoration: BoxDecoration(
+                  color: context.fc.navBackground.withValues(alpha: 0.94),
+                  border: Border(
+                    top: BorderSide(color: context.fc.borderLight, width: 1),
+                  ),
+                ),
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: bottomPad),
+                      child: SizedBox(
+                        height:
+                            66 + MediaQuery.textScalerOf(context).scale(11) * 2,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _NavItem(
+                              icon: Icons.smart_toy_rounded,
+                              label: labels[0],
+                              isActive: _currentIndex == 0,
+                              onTap: () => _onTap(0),
+                            ),
+                            _NavItem(
+                              icon: Icons.receipt_long_rounded,
+                              label: labels[1],
+                              isActive: _currentIndex == 1,
+                              onTap: () => _onTap(1),
+                            ),
+                            _HomeButton(
+                              label: labels[2],
+                              isActive: _currentIndex == 2,
+                              onTap: () => _onTap(2),
+                            ),
+                            _NavItem(
+                              icon: Icons.analytics_rounded,
+                              label: labels[3],
+                              isActive: _currentIndex == 3,
+                              onTap: () => _onTap(3),
+                            ),
+                            _NavItem(
+                              icon: Icons.settings_rounded,
+                              label: labels[4],
+                              isActive: _currentIndex == 4,
+                              onTap: () => _onTap(4),
+                            ),
+                          ].map((item) => Expanded(child: item)).toList(),
+                        ),
                       ),
-                      _NavItem(
-                        icon: Icons.receipt_long_rounded,
-                        label: labels[1],
-                        isActive: _currentIndex == 1,
-                        onTap: () => _onTap(1),
-                      ),
-                      _HomeButton(
-                        label: labels[2],
-                        isActive: _currentIndex == 2,
-                        onTap: () => _onTap(2),
-                      ),
-                      _NavItem(
-                        icon: Icons.analytics_rounded,
-                        label: labels[3],
-                        isActive: _currentIndex == 3,
-                        onTap: () => _onTap(3),
-                      ),
-                      _NavItem(
-                        icon: Icons.settings_rounded,
-                        label: labels[4],
-                        isActive: _currentIndex == 4,
-                        onTap: () => _onTap(4),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -165,31 +167,37 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
-        width: 64,
+        width: double.infinity,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-                duration: FloosyDesign.normal,
-                width: 40,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                    color: isActive
-                        ? FloosyDesign.primaryPurple.withValues(alpha: .15)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12)),
-                child: Icon(icon,
-                    size: 22,
-                    color: isActive
-                        ? FloosyDesign.primaryPurple
-                        : context.fc.textMuted)),
+              duration: FloosyDesign.normal,
+              width: 40,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? FloosyDesign.primaryPurple.withValues(alpha: .15)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                size: 22,
+                color: isActive
+                    ? FloosyDesign.primaryPurple
+                    : context.fc.textMuted,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    isActive ? context.fc.navLabelActive : context.fc.navLabel),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: isActive ? context.fc.navLabelActive : context.fc.navLabel,
+            ),
           ],
         ),
       ),
@@ -201,8 +209,11 @@ class _HomeButton extends StatelessWidget {
   final String label;
   final bool isActive;
   final VoidCallback onTap;
-  const _HomeButton(
-      {required this.label, required this.isActive, required this.onTap});
+  const _HomeButton({
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +221,7 @@ class _HomeButton extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
-        width: 64,
+        width: double.infinity,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -227,19 +238,27 @@ class _HomeButton extends StatelessWidget {
                     ? null
                     : Border.all(color: context.fc.borderSubtle),
                 boxShadow: isActive
-                    ? glowShadow(FloosyDesign.primaryPurple,
-                        radius: 14, opacity: 0.3)
+                    ? glowShadow(
+                        FloosyDesign.primaryPurple,
+                        radius: 14,
+                        opacity: 0.3,
+                      )
                     : null,
               ),
-              child:
-                  const Icon(Icons.home_rounded, color: Colors.white, size: 22),
+              child: const Icon(
+                Icons.home_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
             ),
             const SizedBox(height: 3),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    isActive ? context.fc.navLabelActive : context.fc.navLabel),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: isActive ? context.fc.navLabelActive : context.fc.navLabel,
+            ),
           ],
         ),
       ),

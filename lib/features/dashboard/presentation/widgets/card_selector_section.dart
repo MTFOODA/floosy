@@ -82,11 +82,13 @@ class DetectedCardsSection extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  l['yourCards'],
-                  style: context.fc.sectionTitle.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    l['yourCards'],
+                    style: context.fc.sectionTitle.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 TextButton(

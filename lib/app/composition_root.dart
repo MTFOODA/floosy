@@ -1,4 +1,7 @@
 import '../data/services/fresh_start_service.dart';
+import '../data/services/notification_session_store.dart';
+import '../data/repositories/recurring_item_repository.dart';
+import '../core/services/item_notification_service.dart';
 import '../data/local/datasources/local_core_adapters.dart';
 import '../data/local/datasources/local_auxiliary_adapters.dart';
 import '../data/local/datasources/local_sms_adapter.dart';
@@ -12,6 +15,7 @@ import '../core/services/ios_bank_message_bridge.dart';
 import '../data/services/ios_bank_message_repository.dart';
 import '../domain/repositories/sms_repository.dart';
 import 'app_repositories.dart';
+import '../data/services/sms_settlement_review_service.dart';
 import '../data/services/egp_exchange_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/local/database/app_database.dart' as db;
@@ -109,6 +113,19 @@ class AppDependencies {
   TransactionRepository? _transactionOverride;
   late final accountRepository = SupabaseAccountRepository(authRepository);
   late final preferences = PrivateAppPreferences(privateRecords);
+  late final recurringItems = LocalRecurringItemRepository(
+    store: privateRecords,
+    items: itemRepository,
+    cards: detectedCardRepository,
+    money: moneyRepository,
+    expenses: expenseLocalDataSource,
+    moneyLocal: moneyLocalDataSource,
+    notifications: ItemNotificationService(
+      resolveImage: itemImageService.resolveImage,
+    ),
+    authorizeAction: notificationSession.authorize,
+  );
+  late final notificationSession = NotificationSessionStore(appDatabase);
   late final biometrics = BiometricLockService();
   late final queries = FinancialQueries(
     banks: bankRemoteDataSource,
@@ -123,6 +140,12 @@ class AppDependencies {
     () => currentUserId(),
   );
   late final freshStart = FreshStartService(privateRecords);
+  late final settlementReviews = SmsSettlementReviewService(
+    privateRecords,
+    transactionRepository,
+    transactionLocalDataSource,
+    smsMessageLocalDataSource,
+  );
   late final backup = EncryptedBackupService(
     privateRecords,
     afterRestore: (user) async {
@@ -135,6 +158,7 @@ class AppDependencies {
         smsMessageLocalDataSource,
         transactionRepository,
       ).run(user);
+      await settlementReviews.repair(user);
     },
   );
   String? _preparedUser;
@@ -148,6 +172,7 @@ class AppDependencies {
       smsMessageLocalDataSource,
       transactionRepository,
     ).run(user);
+    await settlementReviews.repair(user);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       await const IosBankMessageBridge().resetTestData(FreshStartService.epoch);
     }
@@ -321,6 +346,7 @@ class AppDependencies {
     final moneyRepo = moneyRepository;
     final detectedCardRepo = detectedCardRepository;
     return SMSTransactionProcessor(
+      settlementReviews: settlementReviews,
       exchangeService: EgpExchangeService(),
       moneyRepository: moneyRepo,
       detectedCardRepository: detectedCardRepo,
@@ -453,6 +479,9 @@ class AppDependencies {
     return UserProfileRepository(remoteDataSource: remote);
   })();
   AppRepositories repositories() => AppRepositories(
+    settlementReviews: settlementReviews,
+    recurringItems: recurringItems,
+    bindNotificationUser: notificationSession.bind,
     backup: backup,
     categories: categoryRepository,
     auth: accountRepository,

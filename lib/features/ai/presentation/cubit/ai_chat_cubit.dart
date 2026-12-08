@@ -151,24 +151,27 @@ class AIChatCubit extends Cubit<FinancialChatState> {
       return '${_evidence(c, ar)}\n${ar ? 'لإنشاء خطة ادخار دقيقة، أضف الراتب الشهري ويوم بداية دورتك من «الراتب ودورة الإنفاق» في الإعدادات. رصيد الحساب الذي تضبطه هناك هو رصيد البطاقة الحقيقي؛ والحركات اللاحقة تُحدّثه تلقائيًا.' : 'For a reliable saving plan, add your monthly salary and cycle start day in “Salary & spending cycle”. The account balance set there is the card’s real balance, and later movements update it automatically.'}';
     }
     final advice = <String>[];
-    if (c.withdrawalRatio >= .20)
+    if (c.withdrawalRatio >= .20) {
       advice.add(
         ar
             ? 'السحب النقدي وصل إلى ${_percent(c.withdrawalRatio)} من الراتب؛ جرّب حدًا نقديًا قدره 15% أسبوعيًا.'
             : 'Cash withdrawals are ${_percent(c.withdrawalRatio)} of salary; try a 15% cash cap with a weekly allowance.',
       );
-    if (c.purchaseMinor > c.salaryMinor * .60)
+    }
+    if (c.purchaseMinor > c.salaryMinor * .60) {
       advice.add(
         ar
             ? 'المشتريات تتجاوز 60% من الراتب؛ ضع سقفًا أسبوعيًا للمشتريات قبل نهاية الدورة.'
             : 'Purchases use over 60% of salary; set a weekly purchase ceiling before the cycle ends.',
       );
-    if (c.transferMinor > c.salaryMinor * .20)
+    }
+    if (c.transferMinor > c.salaryMinor * .20) {
       advice.add(
         ar
             ? 'التحويلات الصادرة كبيرة مقارنة بالراتب؛ راجع المتكرر منها قبل التحويل القادم.'
             : 'Outgoing transfers are high relative to salary; review recurring ones before the next transfer.',
       );
+    }
     final target = (c.remainingMinor * .10).floor();
     advice.add(
       target > 0
@@ -179,12 +182,13 @@ class AIChatCubit extends Cubit<FinancialChatState> {
                 ? 'الراتب المخطط موزع بالكامل لهذه الدورة؛ أوقف الإنفاق الاختياري حتى الدورة التالية أو دخل جديد.'
                 : 'The planned salary is fully allocated this cycle; pause optional spending until the next cycle or new income.'),
     );
-    if (c.hasSalaryEvidence)
+    if (c.hasSalaryEvidence) {
       advice.add(
         ar
             ? 'تم رصد ${c.salaryMessageCount} رسالة مرتب بإجمالي ${_money(c.salaryMessageMinor, ar)}.'
             : '${c.salaryMessageCount} salary message(s) were detected, totaling ${_money(c.salaryMessageMinor, ar)}.',
       );
+    }
     advice.add(
       ar
           ? 'عناصر التسجيل النشطة: $itemCount.'
@@ -195,8 +199,9 @@ class AIChatCubit extends Cubit<FinancialChatState> {
 
   String _evidence(SalaryCycleSummary c, bool ar) {
     final period = _period(c, ar);
-    if (ar)
+    if (ar) {
       return 'الدليل — الفترة $period: ${c.purchaseCount} شراء بإجمالي ${_money(c.purchaseMinor, true)}، ${c.withdrawalCount} سحب بإجمالي ${_money(c.withdrawalMinor, true)}، و${c.transferCount} تحويل صادر بإجمالي ${_money(c.transferMinor, true)}. تم تسجيل ${c.trackedItemCount} من العناصر السريعة. ${c.cashExpenseCount} مصروف كاش (${_money(c.cashExpenseMinor, true)}) محفوظ منفصلًا كي لا يُحسب سحب الـATM مرتين.';
+    }
     return 'Evidence — $period: ${c.purchaseCount} purchase(s) totaling ${_money(c.purchaseMinor, false)}, ${c.withdrawalCount} withdrawal(s) totaling ${_money(c.withdrawalMinor, false)}, and ${c.transferCount} outgoing transfer(s) totaling ${_money(c.transferMinor, false)}. ${c.trackedItemCount} quick-entry item(s) were recorded. ${c.cashExpenseCount} cash expense(s) (${_money(c.cashExpenseMinor, false)}) stay separate so an ATM withdrawal is not counted twice.';
   }
 

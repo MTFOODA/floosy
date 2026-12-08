@@ -20,8 +20,9 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../domain/entities/item_model.dart';
 import '../../../../domain/entities/money_model.dart';
 import '../../../../domain/entities/detected_card_model.dart';
-import '../../../../core/widgets/common/item_avatar.dart';
-import '../../../../core/theme/item_appearance.dart';
+import '../../../items/presentation/widgets/item_photo_card.dart';
+import '../../../items/presentation/widgets/item_management_actions.dart';
+import '../../../items/presentation/cubit/recurring_items_cubit.dart';
 import '../../../../core/widgets/common/finance_panel.dart';
 import '../../../../routing/app_routes.dart';
 import '../widgets/card_selector_section.dart';
@@ -106,7 +107,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // rendering zeros Ã¢â‚¬â€ zero must mean "calculated zero", not "error".
 
     final itemsAsync = userId != null
-        ? context.watch<ItemsCubit>().state.map((data) => data.active)
+        ? context.watch<ItemsCubit>().state.map(
+            (data) => data.all.where((item) => !item.isArchived).toList(),
+          )
         : null;
     final userName = profileAsync.value?.fullName ?? l['greetingFriend'];
     final showSalaryCycle =
@@ -137,7 +140,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: SingleChildScrollView(
             padding: FloosyDesign.horizontalPadding(
               context,
-            ).copyWith(top: 16, bottom: 120),
+            ).copyWith(top: 16, bottom: 80),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -211,16 +214,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 21),
           ),
           IconButton(
-            tooltip: l['appBrand'],
-            onPressed: () => showAboutDialog(
-              context: context,
-              applicationName: l['appBrand'],
-              applicationVersion: '1.0.0',
-            ),
-            icon: const Icon(
-              Icons.info_outline_rounded,
-              color: Colors.white70,
-              size: 21,
+            tooltip: l['notifications'],
+            onPressed: () => context.push(AppRoutes.notifications),
+            icon: Badge(
+              backgroundColor: Colors.red,
+              isLabelVisible: context
+                  .watch<RecurringItemsCubit>()
+                  .state
+                  .pending
+                  .isNotEmpty,
+              child: const Icon(
+                Icons.notifications_outlined,
+                color: Colors.white,
+                size: 22,
+              ),
             ),
           ),
         ],
@@ -260,7 +267,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         false;
 
     return FinancePanel(
-      height: 138,
       colors: const [Color(0xFF145574), Color(0xFF1489B7)],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,11 +274,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Row(
             children: [
-              Text(
-                l['myBalance'],
-                style: const TextStyle(fontSize: 14, color: Colors.white70),
+              Expanded(
+                child: Text(
+                  l['myBalance'],
+                  style: const TextStyle(fontSize: 14, color: Colors.white70),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               // "Add My Balance" Ã¢â‚¬â€ ICON ONLY (requirement #10). No text
               // label beside the icon; a Tooltip keeps it understandable
               // and accessible. Existing balance behavior unchanged.
@@ -309,6 +317,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
@@ -757,8 +766,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         Row(
           children: [
-            Text(l['myItems'], style: context.fc.sectionTitle),
-            const Spacer(),
+            Expanded(child: Text(l['myItems'], style: context.fc.sectionTitle)),
+            const SizedBox(width: 12),
             GestureDetector(
               onTap: () {
                 logInfo('NAV_TARGET_ROUTE ${AppRoutes.items}');
@@ -791,27 +800,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           )
         else
-          ...items
-              .take(4)
-              .map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  // MAIN/HOME PAGE tap Ã¢â€ â€™ Item Purchase (#21-#23). This callback is
-                  // ONLY attached here Ã¢â‚¬â€ the Items management screen never charges.
-                  child: _BudgetItemCard(
-                    item: item,
-                    onTap: () => _purchaseItem(item),
-                    purchasing: _purchasingItemId == item.id,
-                  ),
-                ),
-              ),
+          ItemPhotoGrid(
+            items: items.take(4).cast<Item>().toList(),
+            schedules: context.watch<RecurringItemsCubit>().state.schedules,
+            onTap: (item) {
+              if (item.isActive) _purchaseItem(item);
+            },
+            onLongPress: (item) => showItemActions(context, item),
+            purchasingId: _purchasingItemId,
+          ),
       ],
     );
   }
 
   Widget _buildFab() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 90),
+      padding: EdgeInsets.zero,
       child: GestureDetector(
         onTap: () {
           logInfo('NAV_TARGET_ROUTE ${AppRoutes.items}');
@@ -845,10 +849,11 @@ class _SummaryCard extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => FinancePanel(
-    height: 124,
+    minHeight: 124,
     padding: const EdgeInsets.all(16),
     colors: [Color.lerp(color, Colors.black, .22)!, color],
     child: Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -858,7 +863,7 @@ class _SummaryCard extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 12,
@@ -869,7 +874,7 @@ class _SummaryCard extends StatelessWidget {
             ),
           ],
         ),
-        const Spacer(),
+        const SizedBox(height: 14),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -891,109 +896,6 @@ class _SummaryCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _BudgetItemCard extends StatelessWidget {
-  final Item item;
-  final VoidCallback? onTap;
-  final bool purchasing;
-  const _BudgetItemCard({
-    required this.item,
-    this.onTap,
-    this.purchasing = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.s(context);
-    final counts =
-        context.watch<ItemsCubit>().state.map((data) => data.usage).value ??
-        const <String, int>{};
-    final count = counts[item.id] ?? 0;
-    final total = counts.values.fold<int>(0, (sum, value) => sum + value);
-    final progress = total == 0 ? 0.0 : count / total;
-    return GestureDetector(
-      onTap: onTap,
-      child: Opacity(
-        opacity: purchasing ? 0.6 : 1.0,
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: context.fc.cardSurface,
-            borderRadius: BorderRadius.circular(FloosyDesign.radiusLarge),
-            border: Border.all(color: context.fc.borderSubtle),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Real item image (bounded, rounded, graceful fallback).
-                  ItemAvatar(item: item, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      item.nameAr ?? item.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: context.fc.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    formatMoney(
-                      item.priceMinor,
-                      symbol: AppLocalizations.s(context).currencySymbol('EGP'),
-                    ),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: context.fc.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.0, end: progress),
-                duration: FloosyDesign.chartAnim,
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      FloosyDesign.radiusPill,
-                    ),
-                    child: LinearProgressIndicator(
-                      value: value,
-                      backgroundColor: context.fc.elevatedSurface,
-                      color: ItemAppearance.decode(item.icon).color,
-                      minHeight: 5,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l.t('percentUsed', {'value': '${(progress * 100).round()}'}),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: context.fc.textMuted),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l.t('itemUsageShare', {'count': '$count', 'total': '$total'}),
-                style: TextStyle(fontSize: 11, color: context.fc.textMuted),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Compact card preview used in the purchase confirmation dialog.

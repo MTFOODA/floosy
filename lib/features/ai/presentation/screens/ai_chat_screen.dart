@@ -99,6 +99,8 @@ class _AIChatScreenState extends State<AIChatScreen> {
             children: [
               Text(
                 AppLocalizations.s(context)['aiHello'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
@@ -108,6 +110,8 @@ class _AIChatScreenState extends State<AIChatScreen> {
               const SizedBox(height: 2),
               Text(
                 AppLocalizations.s(context)['aiHelp'],
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: context.fc.textSecondary),
               ),
             ],
@@ -182,7 +186,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
 
   Widget _buildSuggestions() {
     return SizedBox(
-      height: 40,
+      height: 24 + MediaQuery.textScalerOf(context).scale(16),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _suggestions.length,
@@ -215,7 +219,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
 
   Widget _buildInput() {
     return Container(
-      height: 58,
+      height: 40 + MediaQuery.textScalerOf(context).scale(18),
       decoration: BoxDecoration(
         color: context.fc.primarySurface,
         borderRadius: BorderRadius.circular(FloosyDesign.radiusInput),

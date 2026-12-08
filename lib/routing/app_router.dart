@@ -19,6 +19,7 @@ import '../features/transactions/presentation/screens/transactions_screen.dart';
 import '../features/transactions/presentation/screens/add_transaction_screen.dart';
 import '../features/pocket_cash/presentation/screens/pocket_cash_screen.dart';
 import '../features/items/presentation/screens/items_screen.dart';
+import '../features/notifications/presentation/screens/notifications_screen.dart';
 import '../features/budgets/presentation/screens/budgets_screen.dart';
 import '../features/analytics/presentation/screens/analytics_screen.dart';
 import '../features/ai/presentation/screens/ai_chat_screen.dart';
@@ -133,6 +134,10 @@ class AppRouterController {
         GoRoute(
           path: AppRoutes.items,
           builder: (context, state) => const ItemsScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.notifications,
+          builder: (context, state) => const NotificationsScreen(),
         ),
         GoRoute(
           path: AppRoutes.budgets,

@@ -16,6 +16,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/theme/app_design_system.dart';
 import '../../../../routing/app_routes.dart';
+import '../../../items/presentation/cubit/recurring_items_cubit.dart';
 import '../widgets/logout_dialog.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -36,7 +37,7 @@ class SettingsScreen extends StatelessWidget {
         child: SingleChildScrollView(
           padding: FloosyDesign.horizontalPadding(
             context,
-          ).copyWith(top: 16, bottom: 120),
+          ).copyWith(top: 16, bottom: 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -96,7 +97,7 @@ class SettingsScreen extends StatelessWidget {
         GoRouter.of(context).push(AppRoutes.profile);
       },
       child: Container(
-        height: 122,
+        constraints: const BoxConstraints(minHeight: 104),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: FloosyDesign.profileGradient,
@@ -120,6 +121,7 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(width: 16),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -181,27 +183,31 @@ class SettingsScreen extends StatelessWidget {
       child: Column(
         children: [
           if (context.watch<AuthCubit>().state.userId case final String userId)
-            SwitchListTile(
-              secondary: const Icon(Icons.fingerprint),
-              title: Text(l['biometricLock']),
-              value: context.watch<AppLockCubit>().state.enabled.value ?? false,
-              onChanged: (enabled) async {
-                final ok = await context.read<AppLockCubit>().setEnabled(
-                  userId,
-                  enabled,
-                  l['biometricReason'],
-                );
-                if (!context.mounted) return;
-                if (ok) {
-                  context.read<AppLockCubit>().markVerified(userId);
-                }
-                context.read<AppLockCubit>().reloadEnabled();
-                if (!ok) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l['biometricUnavailable'])),
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile(
+                secondary: const Icon(Icons.fingerprint),
+                title: Text(l['biometricLock']),
+                value:
+                    context.watch<AppLockCubit>().state.enabled.value ?? false,
+                onChanged: (enabled) async {
+                  final ok = await context.read<AppLockCubit>().setEnabled(
+                    userId,
+                    enabled,
+                    l['biometricReason'],
                   );
-                }
-              },
+                  if (!context.mounted) return;
+                  if (ok) {
+                    context.read<AppLockCubit>().markVerified(userId);
+                  }
+                  context.read<AppLockCubit>().reloadEnabled();
+                  if (!ok) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l['biometricUnavailable'])),
+                    );
+                  }
+                },
+              ),
             ),
           _SettingsRow(
             icon: Icons.receipt_long_outlined,
@@ -277,7 +283,12 @@ class SettingsScreen extends StatelessWidget {
           _SettingsRow(
             icon: Icons.notifications_outlined,
             label: l['notifications'],
-            onTap: () {},
+            alert: context
+                .watch<RecurringItemsCubit>()
+                .state
+                .pending
+                .isNotEmpty,
+            onTap: () => context.push(AppRoutes.notifications),
           ),
           Divider(height: 1, color: context.fc.borderSubtle),
           _SettingsRow(
@@ -348,11 +359,13 @@ class _SettingsRow extends StatelessWidget {
   final String label;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool alert;
   const _SettingsRow({
     required this.icon,
     required this.label,
     this.trailing,
     this.onTap,
+    this.alert = false,
   });
 
   @override
@@ -372,7 +385,13 @@ class _SettingsRow extends StatelessWidget {
                 color: context.fc.elevatedSurface,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, size: 21, color: context.fc.textSecondary),
+              child: Center(
+                child: Badge(
+                  isLabelVisible: alert,
+                  backgroundColor: Colors.red,
+                  child: Icon(icon, size: 21, color: context.fc.textSecondary),
+                ),
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(

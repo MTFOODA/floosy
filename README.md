@@ -6,6 +6,9 @@ Floosy is a Flutter personal finance app for tracking transactions and expenses,
 
 - Track transactions and expenses, including bank SMS detection on Android and Shortcuts-based bank message import on iPhone (iOS 16+).
 - Manage cash balances and reusable expense items.
+- Schedule item reminders by time, weekdays, monthly intervals, or Gregorian/Hijri years. Confirm a deduction, add an extra amount for one occurrence, or skip it.
+- Review pending and completed reminders in a grouped notification inbox, with item photos and action times.
+- Review possible delayed bank settlement messages without deducting the purchase twice. Repeated deliveries of the same bank SMS are skipped automatically.
 - Set budgets and review spending analytics.
 - Use an in-app AI chat interface.
 - Switch between Arabic and English, including right-to-left Arabic layouts.
@@ -14,12 +17,12 @@ Floosy is a Flutter personal finance app for tracking transactions and expenses,
 
 - **Flutter and Dart** for the application.
 - **Clean Architecture** with **flutter_bloc (Cubit)** for state management and **GoRouter** for navigation. See [architecture documentation](docs/architecture.md).
-- **Supabase** for authentication and remote data.
-- **Drift and SQLite** for local data storage.
+- **Supabase** for authentication, profiles, and public reference data.
+- **Drift and encrypted SQLite** for financial data stored on the device, with encrypted backup and restore.
 
 ## Prerequisites and setup
 
-- Flutter 3.13.0 or later and Dart 3.1.0 or later.
+- Flutter and Dart SDK versions compatible with `pubspec.yaml` and the committed `pubspec.lock`.
 - Android SDK for building or running the Android app.
 - A Supabase project.
 
@@ -56,6 +59,7 @@ Check the application source:
 
 ```bash
 flutter analyze
+flutter test
 ```
 
 Build a release APK for Android:

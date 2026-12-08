@@ -29,7 +29,7 @@ class DetectedCardsScreen extends StatelessWidget {
         child: SingleChildScrollView(
           padding: FloosyDesign.horizontalPadding(
             context,
-          ).copyWith(top: 16, bottom: 120),
+          ).copyWith(top: 16, bottom: 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

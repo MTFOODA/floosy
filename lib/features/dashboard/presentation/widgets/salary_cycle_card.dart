@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/localization/app_localizations.dart';
-import '../../../../core/state/load_state.dart';
-import '../../../../core/theme/app_design_system.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/widgets/common/finance_panel.dart';
 import '../../../../domain/entities/salary_plan.dart';
@@ -22,7 +20,6 @@ class SalaryCycleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.s(context);
     if (selectedCard?.isCreditCard == true) {
       // Salary is a debit-account feature, not an unavailable credit-card
       // action. Keep the dashboard focused by not rendering the section.
@@ -36,7 +33,7 @@ class SalaryCycleCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return _ConfiguredSalaryCard(
-      summary: summary!,
+      summary: summary,
       currentBalanceMinor: currentBalanceMinor,
     );
   }

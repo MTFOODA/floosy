@@ -26,6 +26,8 @@ import '../../../../routing/app_routes.dart';
 import '../widgets/transaction_filter_sheet.dart';
 import '../widgets/transaction_filter_chips.dart';
 import '../widgets/transaction_widgets.dart';
+import '../widgets/settlement_review_sheet.dart';
+import '../../../../domain/repositories/settlement_review_repository.dart';
 
 /// Transactions screen.
 ///
@@ -56,6 +58,7 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   TransactionsListCubit? _controller;
   Map<String, String> _bankIdentities = const {};
+  Map<String, SettlementReview> _settlementReviews = const {};
   String? _bankIdentityOwner;
   String _searchQuery = '';
   final _searchController = TextEditingController();
@@ -70,6 +73,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final auth = context.read<AuthCubit>();
     final transactions = context.read<TransactionCommandsCubit>();
     final sms = context.read<SmsCubit>();
+    final reviewRepository = context
+        .read<AppRuntime>()
+        .repositories
+        .settlementReviews;
     final controller = TransactionsListCubit(
       // Local-first: the local store is the source of truth, so a slow or
       // failing network can never blank the screen (requirement: local data
@@ -87,8 +94,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           syncWithRemote: false,
         );
         final identities = await transactions.bankNamesForTransactions(userId);
+        final reviews =
+            await reviewRepository?.reviews(userId) ??
+            <String, SettlementReview>{};
         if (mounted && auth.state.userId == userId) {
           _bankIdentities = identities;
+          _settlementReviews = reviews;
           _bankIdentityOwner = userId;
         }
         logInfo(
@@ -186,7 +197,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           child: RefreshIndicator(
             onRefresh: () {
               context.read<FinanceCubit>().reload();
-              context.read<FinanceCubit>().reload();
               return controller.refresh(
                 start: filter.startDateTime,
                 end: filter.endDateTime,
@@ -205,11 +215,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              l['transactions'],
-                              style: context.fc.pageTitle,
+                            Expanded(
+                              child: Text(
+                                l['transactions'],
+                                style: context.fc.pageTitle,
+                              ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 12),
                             // DISPLAY FILTER (date/time range) â€” moved out of
                             // Settings. Tapping opens a range selector that
                             // ONLY changes what is visible.
@@ -359,7 +371,56 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return l[key];
   }
 
-  Future<void> _openTransactionActions(Transaction transaction) async {
+  Future<void> _openTransactionActions(
+    Transaction transaction, {
+    bool reviewOnly = false,
+  }) async {
+    final repository = context
+        .read<AppRuntime>()
+        .repositories
+        .settlementReviews;
+    if (_bankIdentityOwner == transaction.userId &&
+        _settlementReviews.containsKey(transaction.id) &&
+        (reviewOnly ||
+            _settlementReviews[transaction.id]!.decision !=
+                SettlementDecision.independent) &&
+        repository != null) {
+      try {
+        final details = await repository.details(
+          transaction.userId,
+          transaction.id,
+        );
+        if (!mounted ||
+            context.read<AuthCubit>().state.userId != transaction.userId) {
+          return;
+        }
+        final saved = await showModalBottomSheet<bool>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .92,
+          ),
+          builder: (_) =>
+              SettlementReviewSheet(repository: repository, details: details),
+        );
+        if (saved == true && mounted) {
+          context.read<RefreshCubit>().refresh();
+          _reloadForCurrentFilter();
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.s(context)['settlementSaveFailed'],
+              ),
+            ),
+          );
+        }
+      }
+      return;
+    }
     final l = AppLocalizations.s(context);
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -394,6 +455,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 ),
               ),
               const Divider(height: 1),
+              if (_settlementReviews.containsKey(transaction.id))
+                ListTile(
+                  leading: const Icon(Icons.compare_arrows),
+                  title: Text(l['settlementReview']),
+                  onTap: () => Navigator.pop(sheetContext, 'review'),
+                ),
               ListTile(
                 leading: const Icon(Icons.rule_folder_outlined),
                 title: Text(l['completeTransaction']),
@@ -418,7 +485,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'edit' || action == 'complete') {
+    if (action == 'review') {
+      await _openTransactionActions(transaction, reviewOnly: true);
+    } else if (action == 'edit' || action == 'complete') {
       await _showTransactionEditor(transaction);
     } else if (action == 'delete') {
       await _confirmAndDeleteTransaction(transaction);
@@ -677,6 +746,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   isCredit: _isCreditFn,
                   typeIcon: _typeIconFn,
                   unresolvedCardIds: unresolvedCardIds,
+                  settlementReviews:
+                      _bankIdentityOwner ==
+                          context.read<AuthCubit>().state.userId
+                      ? _settlementReviews
+                      : const {},
                   onTransactionTap: _openTransactionActions,
                 );
               }, childCount: sortedKeys.length),

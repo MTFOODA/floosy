@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'app_runtime.dart';
+import '../core/services/item_notification_background.dart';
 
 class AppScope extends StatefulWidget {
   final AppRuntime runtime;
@@ -19,9 +22,46 @@ class AppScope extends StatefulWidget {
   State<AppScope> createState() => _AppScopeState();
 }
 
-class _AppScopeState extends State<AppScope> {
+class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
+  ReceivePort? _notificationChanges;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.runtime.setForeground(
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+    final port = ReceivePort();
+    if (IsolateNameServer.registerPortWithName(
+      port.sendPort,
+      notificationChangesPort,
+    )) {
+      _notificationChanges = port;
+      port.listen((_) {
+        if (WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed) {
+          widget.runtime.refresh.refresh();
+        }
+      });
+    } else {
+      port.close();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.runtime.setForeground(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) widget.runtime.refresh.refresh();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.runtime.setForeground(false);
+    if (_notificationChanges != null) {
+      IsolateNameServer.removePortNameMapping(notificationChangesPort);
+      _notificationChanges!.close();
+    }
     if (widget.ownsRuntime) {
       unawaited(
         widget.runtime.close().then((_) => widget.disposeDependencies?.call()),
@@ -51,6 +91,7 @@ class _AppScopeState extends State<AppScope> {
           BlocProvider.value(value: runtime.cards),
           BlocProvider.value(value: runtime.finance),
           BlocProvider.value(value: runtime.items),
+          BlocProvider.value(value: runtime.recurringItems),
           BlocProvider.value(value: runtime.profile),
           BlocProvider.value(value: runtime.budgets),
           BlocProvider.value(value: runtime.analytics),

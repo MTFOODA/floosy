@@ -9,6 +9,7 @@ String _sql(String value) => "'${value.replaceAll("'", "''")}'";
 String _identifier(String value) => '"${value.replaceAll('"', '""')}"';
 
 void unlockVault(Database database, String key) {
+  database.execute('PRAGMA busy_timeout = 10000');
   if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(key)) {
     throw const VaultAccessException('invalid_key');
   }

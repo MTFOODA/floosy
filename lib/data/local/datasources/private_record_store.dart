@@ -72,6 +72,39 @@ class PrivateRecordStore {
           );
   }
 
+  /// Bounded indexed batches avoid one database round-trip per SMS candidate.
+  Future<Map<String, Map<String, dynamic>>> getMany(
+    String kind,
+    Iterable<String> ids,
+  ) async {
+    final user = owner;
+    final keys = ids.toSet().toList();
+    final result = <String, Map<String, dynamic>>{};
+    for (var start = 0; start < keys.length; start += 400) {
+      final chunk = keys.skip(start).take(400).toList();
+      final rows = await database
+          .customSelect(
+            'SELECT id,payload FROM private_records WHERE owner=? AND kind=? AND id IN (${List.filled(chunk.length, '?').join(',')})',
+            variables: [
+              Variable(user),
+              Variable(kind),
+              ...chunk.map(Variable.new),
+            ],
+          )
+          .get();
+      for (final row in rows) {
+        result[row.read<String>('id')] = Map<String, dynamic>.from(
+          jsonDecode(
+                utf8.decode(unpackPrivateData(row.read<Uint8List>('payload'))),
+              )
+              as Map,
+        );
+      }
+    }
+    if (owner != user) throw StateError('Account changed');
+    return result;
+  }
+
   Future<Map<String, dynamic>> put(
     String kind,
     Map<String, dynamic> value, {

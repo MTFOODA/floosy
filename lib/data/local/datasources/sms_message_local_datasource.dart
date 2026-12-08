@@ -22,34 +22,6 @@ class SmsMessageLocalDataSource {
         : utf8.decode(unpackPrivateData(row.read<Uint8List>('payload')));
   }
 
-  Future<void> compactLegacyPayloads() async {
-    while (true) {
-      final rows =
-          await (_db.select(_db.smsMessages)
-                ..where((t) => t.messageBody.isNotNull())
-                ..limit(100))
-              .get();
-      if (rows.isEmpty) break;
-      await _db.transaction(() async {
-        for (final r in rows) {
-          await _db.customStatement(
-            'INSERT OR IGNORE INTO sms_payloads(owner,hash,payload) VALUES(?,?,?)',
-            [
-              r.userId,
-              r.messageHash,
-              packPrivateData(utf8.encode(r.messageBody!)),
-            ],
-          );
-          if (await bodyFor(r.userId, r.messageHash) != r.messageBody) {
-            throw StateError('Message verification failed');
-          }
-          await (_db.update(_db.smsMessages)..where((t) => t.id.equals(r.id)))
-              .write(const db.SmsMessagesCompanion(messageBody: Value(null)));
-        }
-      });
-    }
-  }
-
   Future<void> setDetectedBank(
     String userId,
     String transactionId,
@@ -135,6 +107,18 @@ class SmsMessageLocalDataSource {
 
   Future<void> upsert(SMSMessage message) async {
     await _db.transaction(() async {
+      if (message.transactionId == null) {
+        final existing =
+            await (_db.select(_db.smsMessages)..where(
+                  (t) =>
+                      t.userId.equals(message.userId) &
+                      t.messageHash.equals(message.messageHash),
+                ))
+                .getSingleOrNull();
+        // Concurrent scans may finish detection after another scan linked it.
+        // Explicit detach has its own method; detection never erases a link.
+        if (existing?.transactionId != null) return;
+      }
       if (message.messageBody != null) {
         await _db.customStatement(
           '''INSERT INTO sms_payloads(owner,hash,payload) VALUES(?,?,?)

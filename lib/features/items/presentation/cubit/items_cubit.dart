@@ -27,10 +27,11 @@ class ItemsCubit extends AsyncCubit<ItemsSnapshot> {
     return load(() => _loadItems(userId));
   }
 
-  Future<String?> uploadImage(
-          {required String userId,
-          required String itemId,
-          required String filePath}) =>
+  Future<String?> uploadImage({
+    required String userId,
+    required String itemId,
+    required String filePath,
+  }) =>
       _queries.uploadImage(userId: userId, itemId: itemId, filePath: filePath);
   Future<void> deleteImage({required String userId, required String itemId}) =>
       _queries.deleteImage(userId: userId, itemId: itemId);
@@ -47,15 +48,16 @@ class ItemsCubit extends AsyncCubit<ItemsSnapshot> {
     String? imageUrl,
   }) async {
     final result = await _repository.createItem(
-        userId: userId,
-        name: name,
-        nameAr: nameAr,
-        priceMinor: priceMinor,
-        currency: currency,
-        categoryId: categoryId,
-        description: description,
-        icon: icon,
-        imageUrl: imageUrl);
+      userId: userId,
+      name: name,
+      nameAr: nameAr,
+      priceMinor: priceMinor,
+      currency: currency,
+      categoryId: categoryId,
+      description: description,
+      icon: icon,
+      imageUrl: imageUrl,
+    );
     _onChanged();
     return result;
   }

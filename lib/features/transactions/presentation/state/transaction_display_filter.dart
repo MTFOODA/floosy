@@ -28,8 +28,8 @@ class TransactionDisplayFilter {
 
   /// Default state: NO filter → show ALL stored transactions.
   const TransactionDisplayFilter.none()
-      : startDateTime = null,
-        endDateTime = null;
+    : startDateTime = null,
+      endDateTime = null;
 
   bool get isActive => startDateTime != null || endDateTime != null;
 
@@ -43,9 +43,6 @@ class TransactionDisplayFilter {
     }
     return true;
   }
-
-  /// True when this filter accepts everything (used to skip re-querying).
-  bool get isUnbounded => startDateTime == null && endDateTime == null;
 
   @override
   bool operator ==(Object other) =>

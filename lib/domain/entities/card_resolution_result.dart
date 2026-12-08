@@ -25,8 +25,6 @@ class SmartResolutionResult {
   });
 
   bool get isResolved => resolution.isResolved;
-  bool get isAmbiguous => resolution is Ambiguous;
-  bool get isUnresolved => resolution is Unresolved;
 
   /// Total rows written, including the edited transaction.
   int get totalAssigned =>

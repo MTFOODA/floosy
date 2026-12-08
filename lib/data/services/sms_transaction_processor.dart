@@ -12,6 +12,7 @@ import '../remote/datasources/sms_remote_datasource.dart';
 import 'bank_sender_mapping_store.dart';
 import 'sms_parser_service.dart';
 import 'egp_exchange_service.dart';
+import 'sms_settlement_review_service.dart';
 import '../../core/utils/app_logger.dart';
 
 /// Orchestrates the SMS pipeline:
@@ -30,6 +31,7 @@ import '../../core/utils/app_logger.dart';
 
 class SMSTransactionProcessor {
   final EgpExchangeService? exchangeService;
+  final SmsSettlementReviewService? settlementReviews;
 
   /// Remote sms_messages calls (dedupe check, metadata insert, link) are
   /// bounded so an offline/hung network can never stall a scan. Injectable
@@ -47,6 +49,7 @@ class SMSTransactionProcessor {
 
   SMSTransactionProcessor({
     this.exchangeService,
+    this.settlementReviews,
     required this.moneyRepository,
     this.detectedCardRepository,
     this.smsRemoteDataSource,
@@ -158,6 +161,13 @@ class SMSTransactionProcessor {
     // Deterministic sender+body identity used by the local ledger and
     // remote sms_messages unique index.
     final messageHash = SMSParser.fingerprintOf('${sender ?? ''}|$smsContent');
+    // Preserve the original SMS linkage and any review decision on re-import.
+    if (await moneyRepository.transactionRepository.isDuplicateTransaction(
+      userId: userId,
+      fingerprint: parsed.fingerprint,
+    )) {
+      return false;
+    }
     String? bankId = parsed.bankId == null || parsed.bankId!.isEmpty
         ? _resolveRemoteBankId(bankName, knownBanks)
         : parsed.bankId;
@@ -375,20 +385,38 @@ class SMSTransactionProcessor {
       status: status,
     );
 
-    final recorded = await moneyRepository.recordSmsTransaction(
-      userId: userId,
-      transaction: transaction,
-      accountId: accountId,
-    );
+    Future<bool> persist() async {
+      final saved = await moneyRepository.recordSmsTransaction(
+        userId: userId,
+        transaction: transaction,
+        accountId: accountId,
+      );
+      if (saved) {
+        await _completeDetection(
+          localDetection,
+          remoteDetectionRecord,
+          transaction.id,
+        );
+      }
+      return saved;
+    }
+
+    final recorded = settlementReviews == null
+        ? await persist()
+        : await settlementReviews!.record(
+            userId: userId,
+            transaction: transaction,
+            body: smsContent,
+            bank: bankName ?? bankId ?? '',
+            originalAmount: parsed.amountMinor!,
+            originalCurrency: parsed.currency,
+            accountId: accountId,
+            persist: persist,
+          );
 
     // The remote detection row is already persisted. Set its final state and
     // relationship only after the authoritative money-ledger write succeeds.
     if (recorded) {
-      await _completeDetection(
-        localDetection,
-        remoteDetectionRecord,
-        transaction.id,
-      );
       logInfo('TRANSACTION_CREATED id=${transaction.id} source=sms');
     } else {
       logInfo('TRANSACTION_SKIPPED id=${transaction.id} reason=duplicate');
@@ -461,6 +489,7 @@ class SMSTransactionProcessor {
       await smsMessageLocalDataSource?.upsert(localLinked);
     } catch (e) {
       logError('SMS_LOCAL_DETECTION_LINK_FAILED transaction=$transactionId', e);
+      if (settlementReviews != null) rethrow;
     }
     if (smsRemoteDataSource == null || remoteRecord == null) return;
     try {
@@ -533,26 +562,6 @@ class SMSTransactionProcessor {
     } catch (e) {
       logInfo('[SMS] Failed to upsert detected card: $e');
       return null;
-    }
-  }
-
-  /// Repairs legacy transactions that were stored WITHOUT a `card_id`.
-  ///
-  /// Now a thin delegate to the central smart resolver, so the backfill obeys
-  /// EXACTLY the same deterministic rules as manual Last 4 entry and the red-dot
-  /// indicator — there is no second, weaker implementation to drift.
-  ///
-  /// It resolves only what is provable (unique last4, or last4 + a bank that
-  /// narrows several candidates to one) and is idempotent, so running it on
-  /// every scan is safe and cheap. Rows it cannot prove keep their red dot.
-  ///
-  /// Returns the number of rows repaired.
-  Future<int> backfillUnlinkedTransactionCards(String userId) async {
-    try {
-      return await moneyRepository.backfillCardIdentities(userId);
-    } catch (e) {
-      logError('SMS_CARD_BACKFILL_FAILED userId=$userId', e);
-      return 0;
     }
   }
 

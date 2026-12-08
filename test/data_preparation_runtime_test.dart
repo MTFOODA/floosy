@@ -92,7 +92,10 @@ void main() {
     await client.dispose();
     await account.updates.close();
   });
-  AppRepositories repositories(Future<void> Function(String) prepare) {
+  AppRepositories repositories(
+    Future<void> Function(String) prepare, {
+    Future<void> Function(String?)? bindNotifications,
+  }) {
     final r = dependencies.repositories();
     return AppRepositories(
       auth: account,
@@ -110,9 +113,56 @@ void main() {
       mappings: r.mappings,
       salary: r.salary,
       prepareUser: prepare,
+      bindNotificationUser: bindNotifications,
     );
   }
 
+  test(
+    'account preparation waits for notification revocation before authorizing a different user',
+    () async {
+      var gate = Completer<void>();
+      final events = <String>[];
+      final runtime = AppRuntime(
+        repositories(
+          (user) async {
+            events.add('prepare:$user');
+            await dependencies.prepareUser(user);
+          },
+          bindNotifications: (user) async {
+            if (user == null) {
+              await gate.future;
+              events.add('revoked');
+            } else {
+              events.add('authorized:$user');
+            }
+          },
+        ),
+      );
+      addTearDown(runtime.close);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(events, isEmpty);
+      final firstReady = runtime.preparation.stream.firstWhere(
+        (s) => !s.loading && !s.failed && s.userId == 'u',
+      );
+      gate.complete();
+      await firstReady;
+      expect(events.take(3), ['revoked', 'prepare:u', 'authorized:u']);
+      gate = Completer<void>();
+      account.switchTo('next');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(events, isNot(contains('prepare:next')));
+      final nextReady = runtime.preparation.stream.firstWhere(
+        (s) => !s.loading && !s.failed && s.userId == 'next',
+      );
+      gate.complete();
+      await nextReady;
+      expect(events.skip(3).take(3), [
+        'revoked',
+        'prepare:next',
+        'authorized:next',
+      ]);
+    },
+  );
   test(
     'restore waits for SMS work and resumes polling on success and rollback',
     () async {

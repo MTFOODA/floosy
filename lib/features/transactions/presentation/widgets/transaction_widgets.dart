@@ -7,6 +7,7 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../domain/entities/transaction_model.dart';
 import '../../../../domain/entities/bank_directory.dart';
 import '../../../../core/widgets/common/bank_logo.dart';
+import '../../../../domain/repositories/settlement_review_repository.dart';
 
 /// Localized display name for a transaction type.
 String transactionTypeLabel(AppLocalizations l, TransactionType type) {
@@ -44,6 +45,7 @@ class TransactionGroup extends StatelessWidget {
   /// use, so the indicator can never disagree with the figures.
   final Set<String> unresolvedCardIds;
   final String? Function(Transaction)? bankNameOf;
+  final Map<String, SettlementReview> settlementReviews;
 
   const TransactionGroup({
     super.key,
@@ -54,6 +56,7 @@ class TransactionGroup extends StatelessWidget {
     this.onTransactionTap,
     this.unresolvedCardIds = const {},
     this.bankNameOf,
+    this.settlementReviews = const {},
   });
 
   @override
@@ -85,12 +88,15 @@ class TransactionGroup extends StatelessWidget {
               ),
               child: TransactionCard(
                 transaction: transactions[index],
+                settlementReview: settlementReviews[transactions[index].id],
                 bankName: bankNameOf?.call(transactions[index]),
                 isCredit: isCredit(transactions[index].type),
                 icon: typeIcon(transactions[index].type),
-                isCardUnresolved: unresolvedCardIds.contains(
-                  transactions[index].id,
-                ),
+                isCardUnresolved:
+                    unresolvedCardIds.contains(transactions[index].id) &&
+                    (settlementReviews[transactions[index].id] == null ||
+                        settlementReviews[transactions[index].id]!.decision ==
+                            SettlementDecision.independent),
                 onTap: onTransactionTap == null
                     ? null
                     : () => onTransactionTap!(transactions[index]),
@@ -103,6 +109,7 @@ class TransactionGroup extends StatelessWidget {
 }
 
 class TransactionCard extends StatelessWidget {
+  final SettlementReview? settlementReview;
   final Transaction transaction;
   final String? bankName;
   final bool isCredit;
@@ -122,6 +129,7 @@ class TransactionCard extends StatelessWidget {
   const TransactionCard({
     super.key,
     required this.transaction,
+    this.settlementReview,
     this.bankName,
     required this.isCredit,
     required this.icon,
@@ -246,7 +254,46 @@ class TransactionCard extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (transaction.status == TransactionStatus.pending)
+                    if (settlementReview != null) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          if (settlementReview!.decision ==
+                              SettlementDecision.pending) ...[
+                            Semantics(
+                              label: l['settlementReview'],
+                              child: const Icon(
+                                Icons.circle,
+                                size: 9,
+                                color: Colors.red,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              l[settlementReview!.decision ==
+                                      SettlementDecision.pending
+                                  ? 'settlementPending'
+                                  : settlementReview!.decision ==
+                                        SettlementDecision.samePurchase
+                                  ? 'settlementLinked'
+                                  : 'settlementIndependent'],
+                              style: TextStyle(
+                                fontSize: 11,
+                                color:
+                                    settlementReview!.decision ==
+                                        SettlementDecision.pending
+                                    ? Colors.red
+                                    : context.fc.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (settlementReview == null &&
+                        transaction.status == TransactionStatus.pending)
                       Text(
                         l['needsReview'],
                         style: const TextStyle(
@@ -301,14 +348,17 @@ class TransactionCard extends StatelessWidget {
                   children: [
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: Text(
-                        '${isCredit ? '+' : '-'}${formatMoney(transaction.amountMinor, symbol: l.currencySymbol(transaction.currency))}',
+                        '${transaction.status == TransactionStatus.confirmed ? (isCredit ? '+' : '-') : ''}${formatMoney(transaction.amountMinor, symbol: l.currencySymbol(transaction.currency))}',
                         textDirection: TextDirection.ltr,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: isCredit
+                          color:
+                              transaction.status != TransactionStatus.confirmed
+                              ? context.fc.textSecondary
+                              : isCredit
                               ? FloosyDesign.positive
                               : FloosyDesign.negative,
                         ),

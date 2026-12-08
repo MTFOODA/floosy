@@ -140,7 +140,7 @@ class _DetectedBankCardState extends State<DetectedBankCard> {
     final fg = avgLum > 0.45 ? const Color(0xFF1A1A2E) : Colors.white;
 
     return Container(
-      height: 200,
+      height: 200 + (MediaQuery.textScalerOf(context).scale(22) - 22) * 5,
       width: double.infinity,
       decoration: BoxDecoration(
         gradient: LinearGradient(

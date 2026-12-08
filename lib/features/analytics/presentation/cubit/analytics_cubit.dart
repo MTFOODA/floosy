@@ -12,6 +12,11 @@ class AnalyticsCubit extends AsyncCubit<List<Transaction>> {
       clear(const []);
       return Future.value();
     }
-    return load(() => _repository.getTransactions(userId: userId, limit: 500));
+    return load(
+      () async => (await _repository.getTransactions(
+        userId: userId,
+        limit: 500,
+      )).where((t) => t.status == TransactionStatus.confirmed).toList(),
+    );
   }
 }

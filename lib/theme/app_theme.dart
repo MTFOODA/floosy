@@ -27,9 +27,7 @@ class AppTheme {
     cardTheme: CardThemeData(
       elevation: 0,
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -42,6 +40,8 @@ class AppTheme {
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      helperMaxLines: 3,
+      errorMaxLines: 3,
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -95,6 +95,8 @@ class AppTheme {
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      helperMaxLines: 3,
+      errorMaxLines: 3,
       filled: true,
       fillColor: FloosyDesign.inputBackground,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),

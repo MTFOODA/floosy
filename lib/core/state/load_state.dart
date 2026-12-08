@@ -8,26 +8,26 @@ class LoadState<T> {
   final StackTrace? stackTrace;
 
   const LoadState.loading({this.value})
-      : status = LoadStatus.loading,
-        error = null,
-        stackTrace = null;
+    : status = LoadStatus.loading,
+      error = null,
+      stackTrace = null;
   const LoadState.data(T data)
-      : status = LoadStatus.success,
-        value = data,
-        error = null,
-        stackTrace = null;
+    : status = LoadStatus.success,
+      value = data,
+      error = null,
+      stackTrace = null;
   const LoadState.failure(this.error, this.stackTrace, {this.value})
-      : status = LoadStatus.failure;
+    : status = LoadStatus.failure;
 
   bool get hasValue => status == LoadStatus.success;
   bool get isLoading => status == LoadStatus.loading;
   bool get hasError => status == LoadStatus.failure;
-  T? get valueOrNull => value;
 
-  R when<R>(
-      {required R Function() loading,
-      required R Function(Object, StackTrace) error,
-      required R Function(T) data}) {
+  R when<R>({
+    required R Function() loading,
+    required R Function(Object, StackTrace) error,
+    required R Function(T) data,
+  }) {
     if (isLoading && value != null) return data(value as T);
     return switch (status) {
       LoadStatus.loading => loading(),
@@ -37,10 +37,14 @@ class LoadState<T> {
   }
 
   LoadState<R> map<R>(R Function(T) transform) => switch (status) {
-        LoadStatus.loading => LoadState.loading(
-            value: value == null ? null : transform(value as T)),
-        LoadStatus.failure => LoadState.failure(error, stackTrace,
-            value: value == null ? null : transform(value as T)),
-        LoadStatus.success => LoadState.data(transform(value as T)),
-      };
+    LoadStatus.loading => LoadState.loading(
+      value: value == null ? null : transform(value as T),
+    ),
+    LoadStatus.failure => LoadState.failure(
+      error,
+      stackTrace,
+      value: value == null ? null : transform(value as T),
+    ),
+    LoadStatus.success => LoadState.data(transform(value as T)),
+  };
 }

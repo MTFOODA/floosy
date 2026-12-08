@@ -212,10 +212,10 @@ class SmsIngestionService {
 
         // Ledger gate: an already processed message is skipped WITHOUT
         // re-parsing it (requirement: never reread/reparse old SMS).
+        final hash = SMSParser.fingerprintOf(
+          '${message.sender}|${message.body}',
+        );
         if (message.body.isNotEmpty) {
-          final hash = SMSParser.fingerprintOf(
-            '${message.sender}|${message.body}',
-          );
           if (hash.isNotEmpty && knownHashes.contains(hash)) {
             alreadyProcessed++;
             skipped++;
@@ -233,6 +233,10 @@ class SmsIngestionService {
           receivedAt: message.date,
         );
         if (recorded) {
+          // Bank delivery faults can repeat an identical SMS seconds later in
+          // this same page. Learn successful identities immediately, rather
+          // than waiting for the next scan's persisted-ledger lookup.
+          knownHashes.add(hash);
           created++;
           newlyProcessed++;
         } else {
@@ -555,6 +559,9 @@ class SmsIngestionService {
         );
 
         if (recorded) {
+          // Apply the same delivery-fault exception during history imports.
+          // Failed writes stay retryable; only committed SMS enter this set.
+          knownHashes.add(hash);
           created++;
           newlyProcessed++;
         } else {

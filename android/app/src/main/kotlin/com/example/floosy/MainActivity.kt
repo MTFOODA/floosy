@@ -39,6 +39,21 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "floosy/notification_images")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "compactLegacyImages") {
+                    result.notImplemented()
+                } else {
+                    smsExecutor.execute {
+                        try {
+                            val removed = NotificationImageCache.compact(applicationContext)
+                            mainHandler.post { result.success(removed) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.error("CACHE_REPAIR_FAILED", "Could not compact notification images", null) }
+                        }
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

@@ -153,12 +153,6 @@ class FloosyDesign {
     if (width < 360) return const EdgeInsets.symmetric(horizontal: 16);
     return const EdgeInsets.symmetric(horizontal: 20);
   }
-
-  static double cardPadding(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    if (width < 360) return 16;
-    return 20;
-  }
 }
 
 /// A subtle glowing box shadow used on focused inputs and the AI nav button.

@@ -25,8 +25,11 @@ class HighFrequencyService {
     final year = currentYear == 0 ? now.year : currentYear;
     final month = currentMonth == 0 ? now.month : currentMonth;
 
-    final currentUsages =
-        await local.getItemUsages(userId, year: year, month: month);
+    final currentUsages = await local.getItemUsages(
+      userId,
+      year: year,
+      month: month,
+    );
     final currentQuantity = currentUsages
         .where((u) => u.itemId == item.id)
         .fold<int>(0, (sum, u) => sum + u.quantity);
@@ -39,8 +42,11 @@ class HighFrequencyService {
     final baselineQuantities = <double>[];
     for (var back = 1; back <= 3; back++) {
       final dt = DateTime(year, month - back);
-      final usages =
-          await local.getItemUsages(userId, year: dt.year, month: dt.month);
+      final usages = await local.getItemUsages(
+        userId,
+        year: dt.year,
+        month: dt.month,
+      );
       final qty = usages
           .where((u) => u.itemId == item.id)
           .fold<int>(0, (sum, u) => sum + u.quantity);
@@ -52,7 +58,8 @@ class HighFrequencyService {
         ? baselineQuantities.reduce((a, b) => a + b) / baselineQuantities.length
         : 0.0;
 
-    final isHigh = hasBaseline &&
+    final isHigh =
+        hasBaseline &&
         currentQuantity >= _minCurrentQuantity &&
         baselineAvg > 0 &&
         currentQuantity >= baselineAvg * _usageRatioThreshold &&
@@ -73,34 +80,9 @@ class HighFrequencyService {
     required String userId,
     required String itemId,
   }) async {
-    final shellItem = Item(
-      id: itemId,
-      userId: userId,
-      name: '',
-      priceMinor: 0,
-    );
+    final shellItem = Item(id: itemId, userId: userId, name: '', priceMinor: 0);
     final analysis = await analyzeItem(userId: userId, item: shellItem);
     return analysis.isHigh;
-  }
-
-  /// Projected saving for a reduction target based on real spending:
-  /// `potentialSaving = currentMonthlySpending × reductionPercentage`.
-  static int projectedSaving(int currentSpendingMinor, double reductionPct) {
-    if (reductionPct <= 0) return 0;
-    final saving = currentSpendingMinor * (reductionPct / 100.0);
-    return saving.round();
-  }
-
-  /// Whether the user actually earned the achievement badge this month:
-  /// current usage dropped to (or below) the target-reduced baseline.
-  static bool achievedTarget({
-    required int currentQuantity,
-    required double baselineAverage,
-    required double reductionPct,
-  }) {
-    if (baselineAverage <= 0 || reductionPct <= 0) return false;
-    final target = baselineAverage * (1 - reductionPct / 100.0);
-    return currentQuantity <= target;
   }
 }
 

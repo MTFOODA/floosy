@@ -2,6 +2,7 @@ import '../../../features/items/presentation/cubit/item_image_cubit.dart';
 import '../../../domain/repositories/financial_queries_repository.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:floosy/core/state/load_state.dart';
 import '../../utils/app_logger.dart';
@@ -18,7 +19,7 @@ import '../../utils/app_logger.dart';
 ///
 /// When [width]/[height] are provided the image is kept strictly inside that
 /// box; otherwise it fills the parent constraints.
-class FloosyItemImage extends StatelessWidget {
+class FloosyItemImage extends StatefulWidget {
   final String? imageUrl;
   final double? width;
   final double? height;
@@ -39,10 +40,18 @@ class FloosyItemImage extends StatelessWidget {
   });
 
   @override
+  State<FloosyItemImage> createState() => _FloosyItemImageState();
+}
+
+class _FloosyItemImageState extends State<FloosyItemImage> {
+  String? _decodedSource;
+  Uint8List? _decodedBytes;
+
+  @override
   Widget build(BuildContext context) {
-    final raw = imageUrl;
+    final raw = widget.imageUrl;
     if (raw == null || raw.trim().isEmpty) {
-      return _frame(context, fallback);
+      return _frame(context, widget.fallback);
     }
 
     return BlocProvider(
@@ -54,23 +63,42 @@ class FloosyItemImage extends StatelessWidget {
         builder: (context, urlAsync) {
           final content = urlAsync.when(
             loading: () => _loading(context),
-            error: (_, __) => fallback,
+            error: (_, __) => widget.fallback,
             data: (url) {
               if (url == null || url.isEmpty) {
                 logWarning(
                   'ITEM_IMAGE_LOAD_FAILED could not resolve "$raw" '
                   '(missing object or bucket access denied)',
                 );
-                return fallback;
+                return widget.fallback;
               }
               if (url.startsWith('data:image/')) {
-                return Image.memory(
-                  base64Decode(url.substring(url.indexOf(',') + 1)),
-                  fit: fit,
-                  errorBuilder: (_, __, ___) => fallback,
+                if (_decodedSource != url) {
+                  _decodedBytes = base64Decode(
+                    url.substring(url.indexOf(',') + 1),
+                  );
+                  _decodedSource = url;
+                }
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final logicalWidth = constraints.hasBoundedWidth
+                        ? constraints.maxWidth
+                        : 320.0;
+                    final decodeWidth =
+                        (logicalWidth * MediaQuery.devicePixelRatioOf(context))
+                            .ceil()
+                            .clamp(1, 640);
+                    return Image.memory(
+                      _decodedBytes!,
+                      cacheWidth: decodeWidth,
+                      fit: widget.fit,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => widget.fallback,
+                    );
+                  },
                 );
               }
-              return fallback;
+              return widget.fallback;
             },
           );
           return _frame(context, content);
@@ -81,16 +109,16 @@ class FloosyItemImage extends StatelessWidget {
 
   Widget _frame(BuildContext context, Widget child) {
     final rounded = ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: child,
     );
-    if (width == null && height == null) return rounded;
-    return SizedBox(width: width, height: height, child: rounded);
+    if (widget.width == null && widget.height == null) return rounded;
+    return SizedBox(width: widget.width, height: widget.height, child: rounded);
   }
 
   Widget _loading(BuildContext context) {
     final bg =
-        loadingBackground ??
+        widget.loadingBackground ??
         Theme.of(context).colorScheme.surfaceContainerHighest;
     return ColoredBox(
       color: bg,
