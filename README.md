@@ -10,7 +10,10 @@ Floosy is a Flutter personal finance app for tracking transactions and expenses,
 - Review pending and completed reminders in a grouped notification inbox, with item photos and action times.
 - Review possible delayed bank settlement messages without deducting the purchase twice. Repeated deliveries of the same bank SMS are skipped automatically.
 - Set budgets and review spending analytics.
-- Use an in-app AI chat interface.
+- Use a Gemini assistant for spending analysis, savings suggestions, confirmed
+  transaction/item additions, recurring item reminders, generated item-picture previews,
+  and encrypted local conversation history with readable data summaries. See the
+  [assistant setup guide](docs/financial-assistant.md) to activate the free-tier gateway.
 - Switch between Arabic and English, including right-to-left Arabic layouts.
 
 ## Technology stack
@@ -19,6 +22,7 @@ Floosy is a Flutter personal finance app for tracking transactions and expenses,
 - **Clean Architecture** with **flutter_bloc (Cubit)** for state management and **GoRouter** for navigation. See [architecture documentation](docs/architecture.md).
 - **Supabase** for authentication, profiles, and public reference data.
 - **Drift and encrypted SQLite** for financial data stored on the device, with encrypted backup and restore.
+- **Gemini via a Supabase Edge Function** for explicitly enabled cloud AI; provider secrets stay on the server.
 
 ## Prerequisites and setup
 

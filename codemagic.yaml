@@ -13,6 +13,12 @@ workflows:
     scripts:
       - name: Get Flutter packages
         script: flutter pub get
+      - name: Check native bank-message filtering
+        script: |
+          set -e
+          swiftc ios/Runner/BankMessageFilter.swift tool/ios-bank-filter/main.swift -o /tmp/floosy-bank-filter-test
+          /tmp/floosy-bank-filter-test test/fixtures/ios_bank_message_filter.json
+          plutil -lint ios/Runner/Info.plist
       - name: Build for iOS Simulator
         script: flutter build ios --simulator --debug
       - name: Package app for Appetize
@@ -39,6 +45,12 @@ workflows:
     scripts:
       - name: Get Flutter packages
         script: flutter pub get
+      - name: Check native bank-message filtering
+        script: |
+          set -e
+          swiftc ios/Runner/BankMessageFilter.swift tool/ios-bank-filter/main.swift -o /tmp/floosy-bank-filter-test
+          /tmp/floosy-bank-filter-test test/fixtures/ios_bank_message_filter.json
+          plutil -lint ios/Runner/Info.plist
       - name: Build release for a physical iPhone
         script: flutter build ios --release --no-codesign
       - name: Package unsigned IPA for local signing

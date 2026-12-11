@@ -3,6 +3,7 @@ import Flutter
 import Foundation
 import CryptoKit
 import Security
+import UIKit
 
 // This is an app-local App Intent, not a message-filter extension. Shortcuts
 // supplies the input with the user's permission; no SMS database is queried.
@@ -25,6 +26,18 @@ private struct BankMessageState: Codable {
   var enabledOwners: Set<String> = []
   var messages: [BankMessageRecord] = []
   var resetEpoch: String?
+  var diagnostics: [String: BankImportDiagnostics]?
+}
+
+private struct BankImportDiagnostics: Codable {
+  var accepted = 0
+  var filtered = 0
+  var duplicates = 0
+  var processed: Int?
+  var lastReceivedAt: Double?
+  var lastQueuedAt: Double?
+  var lastTestAt: Double?
+  var lastProcessedAt: Double?
 }
 
 private enum BankMessageError: LocalizedError {
@@ -142,10 +155,17 @@ private actor BankMessageQueue {
     try save(state)
   }
 
-  func inbox(_ owner: String) throws -> (Bool, [BankMessageRecord]) {
+  func inbox(_ owner: String) throws -> (Bool, [BankMessageRecord], [String: Any]) {
     let state = try load()
     try requireOwner(owner, state: state)
-    return (state.enabledOwners.contains(owner), state.messages.filter { $0.owner == owner })
+    let stats = state.diagnostics?[owner] ?? BankImportDiagnostics()
+    var values: [String: Any] = ["accepted": stats.accepted, "filtered": stats.filtered, "duplicates": stats.duplicates]
+    values["processed"] = stats.processed ?? 0
+    if let date = stats.lastReceivedAt { values["lastReceivedAt"] = date }
+    if let date = stats.lastQueuedAt { values["lastQueuedAt"] = date }
+    if let date = stats.lastTestAt { values["lastTestAt"] = date }
+    if let date = stats.lastProcessedAt { values["lastProcessedAt"] = date }
+    return (state.enabledOwners.contains(owner), state.messages.filter { $0.owner == owner }, values)
   }
 
   func setEnabled(_ enabled: Bool, owner: String) throws {
@@ -155,7 +175,7 @@ private actor BankMessageQueue {
     try save(state)
   }
 
-  func add(sender: String, body: String, receivedAt: Date, owner: String? = nil) throws {
+  func add(sender: String, body: String, receivedAt: Date, owner: String? = nil) throws -> String {
     var state = try load()
     guard let currentOwner = state.owner else { throw BankMessageError.signIn }
     if let owner = owner { try requireOwner(owner, state: state) }
@@ -165,12 +185,44 @@ private actor BankMessageQueue {
     guard !sender.isEmpty, sender.count <= 128, !body.isEmpty, body.count <= 16000,
           receivedAt.timeIntervalSince1970.isFinite, receivedAt.timeIntervalSince1970 > 0,
           receivedAt <= Date().addingTimeInterval(86400) else { throw BankMessageError.invalidInput }
+    var stats = state.diagnostics?[currentOwner] ?? BankImportDiagnostics()
+    stats.lastReceivedAt = Date().timeIntervalSince1970 * 1000
+    let decision = BankMessageFilter.decision(body)
+    if decision != .candidate {
+      stats.filtered += 1
+      if state.diagnostics == nil { state.diagnostics = [:] }
+      state.diagnostics?[currentOwner] = stats
+      try save(state)
+      return decision.rawValue
+    }
     if state.messages.contains(where: {
       $0.owner == currentOwner && $0.sender == sender && $0.body == body
-    }) { return }
+    }) {
+      stats.duplicates += 1
+      if state.diagnostics == nil { state.diagnostics = [:] }
+      state.diagnostics?[currentOwner] = stats
+      try save(state)
+      return "duplicate"
+    }
     guard state.messages.count < 1000 else { throw BankMessageError.full }
     state.messages.append(BankMessageRecord(id: UUID().uuidString, owner: currentOwner,
       sender: sender, body: body, receivedAt: receivedAt.timeIntervalSince1970 * 1000))
+    stats.accepted += 1
+    stats.lastQueuedAt = Date().timeIntervalSince1970 * 1000
+    if state.diagnostics == nil { state.diagnostics = [:] }
+    state.diagnostics?[currentOwner] = stats
+    try save(state)
+    return "queued"
+  }
+
+  func testConnection() throws {
+    var state = try load()
+    guard let owner = state.owner else { throw BankMessageError.signIn }
+    guard state.enabledOwners.contains(owner) else { throw BankMessageError.disabled }
+    var stats = state.diagnostics?[owner] ?? BankImportDiagnostics()
+    stats.lastTestAt = Date().timeIntervalSince1970 * 1000
+    if state.diagnostics == nil { state.diagnostics = [:] }
+    state.diagnostics?[owner] = stats
     try save(state)
   }
 
@@ -180,6 +232,13 @@ private actor BankMessageQueue {
     guard let index = state.messages.firstIndex(where: { $0.id == id && $0.owner == owner }) else { return }
     switch action {
     case "remove": state.messages.remove(at: index)
+    case "processed":
+      state.messages.remove(at: index)
+      var stats = state.diagnostics?[owner] ?? BankImportDiagnostics()
+      stats.processed = (stats.processed ?? 0) + 1
+      stats.lastProcessedAt = Date().timeIntervalSince1970 * 1000
+      if state.diagnostics == nil { state.diagnostics = [:] }
+      state.diagnostics?[owner] = stats
     case "review": state.messages[index].needsReview = true
     case "retry": state.messages[index].needsReview = false
     default: throw BankMessageError.invalidInput
@@ -208,9 +267,23 @@ struct ImportBankMessageIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    try await BankMessageQueue.shared.add(sender: sender, body: message,
+    let outcome = try await BankMessageQueue.shared.add(sender: sender, body: message,
       receivedAt: receivedAt ?? Date())
+    if outcome != "queued" && outcome != "duplicate" {
+      return .result(dialog: "Ignored: this is a verification, promotional or non-financial message. No message text was saved.")
+    }
     return .result(dialog: "Saved on this iPhone. Open Floosy to process the message.")
+  }
+}
+
+@available(iOS 16.0, *)
+struct TestBankMessageConnectionIntent: AppIntent {
+  static var title: LocalizedStringResource = "Test Bank SMS Connection"
+  static var description = IntentDescription("Test Floosy's local Shortcuts connection without importing a message or changing money.")
+  static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    try await BankMessageQueue.shared.testConnection()
+    return .result(dialog: "Connection checked. Open Floosy's iPhone bank messages screen to see the test time. No transaction was created.")
   }
 }
 
@@ -220,6 +293,9 @@ struct FloosyBankMessageShortcuts: AppShortcutsProvider {
     AppShortcut(intent: ImportBankMessageIntent(),
       phrases: ["Import a bank message in \(.applicationName)"],
       shortTitle: "Import Bank SMS", systemImageName: "message")
+    AppShortcut(intent: TestBankMessageConnectionIntent(),
+      phrases: ["Test bank message connection in \(.applicationName)"],
+      shortTitle: "Test Bank SMS", systemImageName: "checkmark.shield")
   }
 }
 
@@ -231,6 +307,18 @@ enum BankMessageImportBridge {
         do {
           let args = call.arguments as? [String: Any] ?? [:]
           let queue = BankMessageQueue.shared
+          if call.method == "setupInfo" {
+            let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+            result(["iosMajor": major, "systemVersion": UIDevice.current.systemVersion,
+              "profile": major >= 27 ? "ios27plus" : "ios17to26",
+              "canRunImmediately": major >= 17])
+            return
+          }
+          if call.method == "openShortcuts" {
+            guard let url = URL(string: "shortcuts://") else { result(false); return }
+            UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
+            return
+          }
           if call.method == "resetTestData" {
             guard let epoch = args["epoch"] as? String else { throw BankMessageError.invalidInput }
             try await queue.resetTestData(epoch)
@@ -245,8 +333,8 @@ enum BankMessageImportBridge {
           guard let owner = args["userId"] as? String else { throw BankMessageError.signIn }
           switch call.method {
           case "inbox":
-            let (enabled, messages) = try await queue.inbox(owner)
-            result(["enabled": enabled, "messages": messages.map { $0.platformValue }])
+            let (enabled, messages, diagnostics) = try await queue.inbox(owner)
+            result(["enabled": enabled, "messages": messages.map { $0.platformValue }, "diagnostics": diagnostics])
           case "setEnabled":
             guard let enabled = args["enabled"] as? Bool else { throw BankMessageError.invalidInput }
             try await queue.setEnabled(enabled, owner: owner)
@@ -254,7 +342,7 @@ enum BankMessageImportBridge {
           case "addMessage":
             guard let sender = args["sender"] as? String, let body = args["body"] as? String,
                   let timestamp = args["receivedAt"] as? NSNumber else { throw BankMessageError.invalidInput }
-            try await queue.add(sender: sender, body: body,
+            _ = try await queue.add(sender: sender, body: body,
               receivedAt: Date(timeIntervalSince1970: timestamp.doubleValue / 1000), owner: owner)
             result(nil)
           case "updateMessage":

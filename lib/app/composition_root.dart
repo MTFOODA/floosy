@@ -1,4 +1,9 @@
 import '../data/services/fresh_start_service.dart';
+import 'package:http/http.dart' as http;
+import '../config/supabase_config.dart';
+import '../data/repositories/financial_assistant_repository.dart';
+import '../data/repositories/assistant_history_repository.dart';
+import '../data/services/assistant_image_store.dart';
 import '../data/services/notification_session_store.dart';
 import '../data/repositories/recurring_item_repository.dart';
 import '../core/services/item_notification_service.dart';
@@ -74,6 +79,15 @@ import '../core/services/biometric_lock_service.dart';
 /// The only place that constructs infrastructure and concrete repositories.
 /// Presentation receives domain ports through its feature Cubits.
 class AppDependencies {
+  final _assistantHttp = http.Client();
+  late final financialAssistant = HostedFinancialAssistant(
+    client: _assistantHttp,
+    endpoint: Uri.parse(
+      '${SupabaseConfig.url}/functions/v1/financial-assistant',
+    ),
+    publishableKey: SupabaseConfig.publishableKey,
+    accessToken: () => supabaseClient.auth.currentSession?.accessToken,
+  );
   String? Function() currentUserId = () => null;
   void Function() onDataChanged = () {};
   AppDependencies({
@@ -479,6 +493,9 @@ class AppDependencies {
     return UserProfileRepository(remoteDataSource: remote);
   })();
   AppRepositories repositories() => AppRepositories(
+    assistantHistory: LocalAssistantHistoryRepository(privateRecords),
+    assistant: financialAssistant,
+    assistantImages: LocalAssistantImageStore(privateRecords, itemRepository),
     settlementReviews: settlementReviews,
     recurringItems: recurringItems,
     bindNotificationUser: notificationSession.bind,
@@ -501,6 +518,7 @@ class AppDependencies {
     prepareUser: prepareUser,
   );
   Future<void> close() async {
+    _assistantHttp.close();
     smsRepository.stop();
     await appDatabase.close();
   }

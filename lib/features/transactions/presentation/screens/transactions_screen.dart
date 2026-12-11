@@ -448,7 +448,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ListTile(
                 leading: const Icon(Icons.receipt_long_rounded),
                 title: Text(
-                  transaction.merchantName ?? l['transactionDetails'],
+                  transaction.displayDescription(arabic: l.isArabic) ??
+                      l['transactionDetails'],
                 ),
                 subtitle: Text(
                   '${transaction.amountMinor / 100} ${l.currencySymbol(transaction.currency)}',
@@ -608,7 +609,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           .where(
             (t) =>
                 (t.merchantName?.toLowerCase().contains(q) ?? false) ||
-                (t.notes?.toLowerCase().contains(q) ?? false),
+                (t.notes?.toLowerCase().contains(q) ?? false) ||
+                (t.notesAr?.toLowerCase().contains(q) ?? false),
           )
           .toList();
     }
@@ -733,27 +735,30 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         return SliverMainAxisGroup(
           slivers: [
             SliverToBoxAdapter(child: Column(children: banners)),
-            SliverList(
-              delegate: SliverChildBuilderDelegate((_, i) {
-                final key = sortedKeys[i];
-                final txs = grouped[key]!;
-                final parts = key.split('-');
-                final dateStr = '${parts[2]}/${parts[1]}/${parts[0]}';
-                return TransactionGroup(
-                  dateStr: dateStr,
-                  transactions: txs,
-                  bankNameOf: bankNameOf,
-                  isCredit: _isCreditFn,
-                  typeIcon: _typeIconFn,
-                  unresolvedCardIds: unresolvedCardIds,
-                  settlementReviews:
-                      _bankIdentityOwner ==
-                          context.read<AuthCubit>().state.userId
-                      ? _settlementReviews
-                      : const {},
-                  onTransactionTap: _openTransactionActions,
-                );
-              }, childCount: sortedKeys.length),
+            SliverPadding(
+              padding: FloosyDesign.horizontalPadding(context),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate((_, i) {
+                  final key = sortedKeys[i];
+                  final txs = grouped[key]!;
+                  final parts = key.split('-');
+                  final dateStr = '${parts[2]}/${parts[1]}/${parts[0]}';
+                  return TransactionGroup(
+                    dateStr: dateStr,
+                    transactions: txs,
+                    bankNameOf: bankNameOf,
+                    isCredit: _isCreditFn,
+                    typeIcon: _typeIconFn,
+                    unresolvedCardIds: unresolvedCardIds,
+                    settlementReviews:
+                        _bankIdentityOwner ==
+                            context.read<AuthCubit>().state.userId
+                        ? _settlementReviews
+                        : const {},
+                    onTransactionTap: _openTransactionActions,
+                  );
+                }, childCount: sortedKeys.length),
+              ),
             ),
           ],
         );

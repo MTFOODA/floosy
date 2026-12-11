@@ -1,10 +1,12 @@
 import 'dart:ui';
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../theme/app_design_system.dart';
 import '../../localization/app_localizations.dart';
-import '../../utils/app_logger.dart';
 import '../../../routing/app_routes.dart';
+import 'floosy_ai_avatar.dart';
 
 /// Premium bottom navigation shared across all main screens.
 /// 5 items: AI Agent, Transactions, Home (center), Analysis, Settings.
@@ -18,6 +20,59 @@ class FloosyBottomNav extends StatefulWidget {
 
 class _FloosyBottomNavState extends State<FloosyBottomNav> {
   int _currentIndex = 2;
+  final _tabHistory = <String>[AppRoutes.dashboard];
+  String? _lastTab, _backTarget;
+  Timer? _exitTimer;
+  @override
+  void dispose() {
+    _exitTimer?.cancel();
+    super.dispose();
+  }
+
+  void _observeTab(String location) {
+    if (!_routes.contains(location) || location == _lastTab) return;
+    _lastTab = location;
+    _exitTimer?.cancel();
+    _exitTimer = null;
+    if (location == _backTarget) {
+      _backTarget = null;
+      return;
+    }
+    if (location == AppRoutes.dashboard) {
+      _tabHistory
+        ..clear()
+        ..add(location);
+    } else {
+      _tabHistory.add(location);
+    }
+  }
+
+  void _back(String location) {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (location != AppRoutes.dashboard) {
+      if (_tabHistory.length > 1) _tabHistory.removeLast();
+      final target = _tabHistory.isEmpty
+          ? AppRoutes.dashboard
+          : _tabHistory.last;
+      _backTarget = target;
+      context.go(target);
+      return;
+    }
+    if (_exitTimer?.isActive == true) {
+      _exitTimer?.cancel();
+      SystemNavigator.pop();
+      return;
+    }
+    _exitTimer = Timer(const Duration(seconds: 2), () => _exitTimer = null);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.s(context)['pressBackAgainToExit']),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
 
   static const _routes = [
     AppRoutes.aiChat,
@@ -38,6 +93,7 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
   @override
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.toString();
+    _observeTab(location);
     if (location == AppRoutes.dashboard) {
       _currentIndex = 2;
     } else if (location == AppRoutes.transactions) {
@@ -50,22 +106,8 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
       _currentIndex = 4;
     }
 
-    // GLOBAL BACK NAVIGATION GUARD (requirement #1).
-    //
-    // All five bottom-tab screens are siblings on the ROOT navigator inside
-    // the ShellRoute, so a system back press on any tab has no route below
-    // it — GoRouter's default would terminate the whole app. This guard is
-    // the single architectural fix for every tab screen:
-    //   * When a child/detail screen is pushed ABOVE the shell (Add
-    //     Transaction, Profile, Items, Pocket Cash, ...), GoRouter CAN pop —
-    //     this PopScope allows the normal pop and the Android back
-    //     button/gesture/system-back return exactly ONE navigation step.
-    //   * When a bottom-tab screen is on top, nothing can pop — the back
-    //     press is swallowed instead of exiting the app. Tab switches are
-    //     done with the bottom navigation, never with back.
-    // Pushed screens keep their own default back behavior (they are NOT
-    // inside this guard), and dialogs/sheets are popped by the navigator
-    // before this route is ever consulted.
+    // Detail routes/dialogs pop normally. Root tabs follow visit order back
+    // to Home, where two back gestures within two seconds request app exit.
     final canPop = GoRouter.of(context).canPop();
 
     final l = AppLocalizations.s(context);
@@ -82,8 +124,7 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && !canPop) {
-          // Bottom-tab screen on top — never exit the app on back.
-          logInfo('BACK_SWALLOWED root tab (location=$location)');
+          _back(location);
         }
       },
       child: Scaffold(
@@ -182,13 +223,15 @@ class _NavItem extends StatelessWidget {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(
-                icon,
-                size: 22,
-                color: isActive
-                    ? FloosyDesign.primaryPurple
-                    : context.fc.textMuted,
-              ),
+              child: icon == Icons.smart_toy_rounded
+                  ? const FloosyAIAvatar(size: 28)
+                  : Icon(
+                      icon,
+                      size: 22,
+                      color: isActive
+                          ? FloosyDesign.primaryPurple
+                          : context.fc.textMuted,
+                    ),
             ),
             const SizedBox(height: 4),
             Text(

@@ -2,7 +2,7 @@ name: floosy
 description: "A financial management app for personal expenses and budgeting in Arabic and English."
 publish_to: "none"
 
-version: 1.0.5+11
+version: 1.0.6+12
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -61,6 +61,8 @@ dependencies:
   hijri: 3.0.0
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0

@@ -69,6 +69,7 @@ abstract class Transaction with _$Transaction {
     required String fingerprint,
     @Default(TransactionStatus.confirmed) TransactionStatus status,
     String? notes,
+    @JsonKey(name: 'notes_ar') String? notesAr,
     @JsonKey(name: 'created_at', fromJson: _dateTimeFromJson)
     DateTime? createdAt,
     @JsonKey(name: 'updated_at', fromJson: _dateTimeFromJson)
@@ -77,6 +78,16 @@ abstract class Transaction with _$Transaction {
 
   factory Transaction.fromJson(Map<String, dynamic> json) =>
       _$TransactionFromJson(json);
+}
+
+extension TransactionDisplayText on Transaction {
+  String? localizedNotes({required bool arabic}) =>
+      arabic && notesAr?.trim().isNotEmpty == true ? notesAr : notes;
+
+  String? displayDescription({required bool arabic}) =>
+      source == TransactionSource.ai_assisted
+      ? localizedNotes(arabic: arabic) ?? merchantName
+      : merchantName;
 }
 
 @freezed

@@ -262,6 +262,11 @@ class SaveTransactionEdit {
               draft.additionalNote!.trim(),
             ].join('\n')
           : transaction.notes,
+      notesAr:
+          transaction.notesAr != null &&
+              draft.additionalNote?.trim().isNotEmpty == true
+          ? '${transaction.notesAr}\n${draft.additionalNote!.trim()}'
+          : transaction.notesAr,
       updatedAt: DateTime.now(),
     );
 

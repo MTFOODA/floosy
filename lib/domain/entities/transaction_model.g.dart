@@ -27,6 +27,7 @@ _Transaction _$TransactionFromJson(Map<String, dynamic> json) => _Transaction(
       $enumDecodeNullable(_$TransactionStatusEnumMap, json['status']) ??
       TransactionStatus.confirmed,
   notes: json['notes'] as String?,
+  notesAr: json['notes_ar'] as String?,
   createdAt: _dateTimeFromJson(json['created_at']),
   updatedAt: _dateTimeFromJson(json['updated_at']),
 );
@@ -51,6 +52,7 @@ Map<String, dynamic> _$TransactionToJson(_Transaction instance) =>
       'fingerprint': instance.fingerprint,
       'status': _$TransactionStatusEnumMap[instance.status]!,
       'notes': instance.notes,
+      'notes_ar': instance.notesAr,
       'created_at': instance.createdAt?.toIso8601String(),
       'updated_at': instance.updatedAt?.toIso8601String(),
     };

@@ -8,6 +8,11 @@ class IosBankMessageBridge {
   const IosBankMessageBridge({
     this.channel = const MethodChannel('floosy/bank_message_import'),
   });
+  Future<Map<String, dynamic>> setupInfo() async => Map<String, dynamic>.from(
+    await channel.invokeMapMethod<String, dynamic>('setupInfo') ?? {},
+  );
+  Future<bool> openShortcuts() async =>
+      await channel.invokeMethod<bool>('openShortcuts') ?? false;
   Future<void> resetTestData(String epoch) =>
       channel.invokeMethod<void>('resetTestData', {'epoch': epoch});
 
@@ -34,9 +39,23 @@ class IosBankMessageBridge {
         ),
       );
     }
+    final stats = Map<String, dynamic>.from(
+      result['diagnostics'] as Map? ?? {},
+    );
+    DateTime? date(String key) => stats[key] is num
+        ? DateTime.fromMillisecondsSinceEpoch((stats[key] as num).toInt())
+        : null;
     return BankMessageInbox(
       enabled: result['enabled'] == true,
       messages: messages,
+      accepted: stats['accepted'] as int? ?? 0,
+      filtered: stats['filtered'] as int? ?? 0,
+      duplicates: stats['duplicates'] as int? ?? 0,
+      processed: stats['processed'] as int? ?? 0,
+      lastReceivedAt: date('lastReceivedAt'),
+      lastQueuedAt: date('lastQueuedAt'),
+      lastTestAt: date('lastTestAt'),
+      lastProcessedAt: date('lastProcessedAt'),
     );
   }
 

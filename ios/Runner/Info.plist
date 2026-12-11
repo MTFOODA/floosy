@@ -4,6 +4,8 @@
 <dict>
     <key>NSFaceIDUsageDescription</key>
     <string>Unlock Floosy securely with your biometrics.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Choose a photo for an item in Floosy.</string>
     <key>FlutterDeepLinkingEnabled</key>
     <false/>
     <key>CFBundleURLTypes</key>

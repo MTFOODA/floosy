@@ -14,9 +14,15 @@ import '../domain/repositories/category_repository.dart';
 import '../domain/repositories/salary_plan_repository.dart';
 import '../domain/repositories/recurring_item_repository.dart';
 import '../domain/repositories/settlement_review_repository.dart';
+import '../domain/repositories/financial_assistant_repository.dart';
+import '../domain/repositories/assistant_image_repository.dart';
+import '../domain/repositories/assistant_history_repository.dart';
 
 /// Explicit injection seam shared by production and tests.
 class AppRepositories {
+  final FinancialAssistantRepository? assistant;
+  final AssistantHistoryRepository? assistantHistory;
+  final AssistantImageStore? assistantImages;
   final SettlementReviewRepository? settlementReviews;
   final RecurringItemRepository? recurringItems;
   final Future<void> Function(String? userId)? bindNotificationUser;
@@ -38,6 +44,9 @@ class AppRepositories {
   final BankMappingsRepository mappings;
   final SalaryPlanRepository salary;
   const AppRepositories({
+    this.assistant,
+    this.assistantHistory,
+    this.assistantImages,
     this.settlementReviews,
     this.recurringItems,
     this.bindNotificationUser,

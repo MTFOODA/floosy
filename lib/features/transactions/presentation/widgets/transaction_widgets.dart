@@ -144,7 +144,8 @@ class TransactionCard extends StatelessWidget {
     final identity =
         bankName ?? BankCatalog.byIdentity(transaction.merchantName)?.name;
     final title = BankCatalog.displayName(identity, arabic: l.isArabic);
-    final merchant = transaction.merchantName?.trim() ?? '';
+    final merchant =
+        transaction.displayDescription(arabic: l.isArabic)?.trim() ?? '';
     final showMerchant =
         merchant.isNotEmpty &&
         BankCatalog.byIdentity(merchant) == null &&

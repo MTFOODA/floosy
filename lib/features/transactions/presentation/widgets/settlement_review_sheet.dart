@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/repositories/settlement_review_repository.dart';
+import '../../../../domain/entities/transaction_model.dart';
 
 class SettlementReviewSheet extends StatefulWidget {
   final SettlementReviewRepository repository;
@@ -125,7 +126,10 @@ class _SettlementReviewSheetState extends State<SettlementReviewSheet> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  purchase.merchantName ?? l['purchase'],
+                                  purchase.displayDescription(
+                                        arabic: l.isArabic,
+                                      ) ??
+                                      l['purchase'],
                                 ),
                               ),
                             ],

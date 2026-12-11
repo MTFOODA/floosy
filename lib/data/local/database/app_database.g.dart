@@ -196,6 +196,17 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _notesArMeta = const VerificationMeta(
+    'notesAr',
+  );
+  @override
+  late final GeneratedColumn<String> notesAr = GeneratedColumn<String>(
+    'notes_ar',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -240,6 +251,7 @@ class $TransactionsTable extends Transactions
     fingerprint,
     status,
     notes,
+    notesAr,
     createdAt,
     updatedAt,
   ];
@@ -390,6 +402,12 @@ class $TransactionsTable extends Transactions
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('notes_ar')) {
+      context.handle(
+        _notesArMeta,
+        notesAr.isAcceptableOrUnknown(data['notes_ar']!, _notesArMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -483,6 +501,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      notesAr: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes_ar'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -519,6 +541,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final String fingerprint;
   final String status;
   final String? notes;
+  final String? notesAr;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Transaction({
@@ -540,6 +563,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.fingerprint,
     required this.status,
     this.notes,
+    this.notesAr,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -581,6 +605,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || notesAr != null) {
+      map['notes_ar'] = Variable<String>(notesAr);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -625,6 +652,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      notesAr: notesAr == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notesAr),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -656,6 +686,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       fingerprint: serializer.fromJson<String>(json['fingerprint']),
       status: serializer.fromJson<String>(json['status']),
       notes: serializer.fromJson<String?>(json['notes']),
+      notesAr: serializer.fromJson<String?>(json['notesAr']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -682,6 +713,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'fingerprint': serializer.toJson<String>(fingerprint),
       'status': serializer.toJson<String>(status),
       'notes': serializer.toJson<String?>(notes),
+      'notesAr': serializer.toJson<String?>(notesAr),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -706,6 +738,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     String? fingerprint,
     String? status,
     Value<String?> notes = const Value.absent(),
+    Value<String?> notesAr = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Transaction(
@@ -729,6 +762,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     fingerprint: fingerprint ?? this.fingerprint,
     status: status ?? this.status,
     notes: notes.present ? notes.value : this.notes,
+    notesAr: notesAr.present ? notesAr.value : this.notesAr,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -768,6 +802,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           : this.fingerprint,
       status: data.status.present ? data.status.value : this.status,
       notes: data.notes.present ? data.notes.value : this.notes,
+      notesAr: data.notesAr.present ? data.notesAr.value : this.notesAr,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -794,6 +829,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('fingerprint: $fingerprint, ')
           ..write('status: $status, ')
           ..write('notes: $notes, ')
+          ..write('notesAr: $notesAr, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -801,7 +837,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     userId,
     bankId,
@@ -820,9 +856,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     fingerprint,
     status,
     notes,
+    notesAr,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -845,6 +882,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.fingerprint == this.fingerprint &&
           other.status == this.status &&
           other.notes == this.notes &&
+          other.notesAr == this.notesAr &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -868,6 +906,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String> fingerprint;
   final Value<String> status;
   final Value<String?> notes;
+  final Value<String?> notesAr;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -890,6 +929,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.fingerprint = const Value.absent(),
     this.status = const Value.absent(),
     this.notes = const Value.absent(),
+    this.notesAr = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -913,6 +953,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.fingerprint = const Value.absent(),
     this.status = const Value.absent(),
     this.notes = const Value.absent(),
+    this.notesAr = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -941,6 +982,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? fingerprint,
     Expression<String>? status,
     Expression<String>? notes,
+    Expression<String>? notesAr,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -964,6 +1006,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (fingerprint != null) 'fingerprint': fingerprint,
       if (status != null) 'status': status,
       if (notes != null) 'notes': notes,
+      if (notesAr != null) 'notes_ar': notesAr,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -989,6 +1032,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<String>? fingerprint,
     Value<String>? status,
     Value<String?>? notes,
+    Value<String?>? notesAr,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -1012,6 +1056,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       fingerprint: fingerprint ?? this.fingerprint,
       status: status ?? this.status,
       notes: notes ?? this.notes,
+      notesAr: notesAr ?? this.notesAr,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1075,6 +1120,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (notesAr.present) {
+      map['notes_ar'] = Variable<String>(notesAr.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1108,6 +1156,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('fingerprint: $fingerprint, ')
           ..write('status: $status, ')
           ..write('notes: $notes, ')
+          ..write('notesAr: $notesAr, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -11704,6 +11753,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<String> fingerprint,
       Value<String> status,
       Value<String?> notes,
+      Value<String?> notesAr,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -11728,6 +11778,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> fingerprint,
       Value<String> status,
       Value<String?> notes,
+      Value<String?> notesAr,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -11829,6 +11880,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notesAr => $composableBuilder(
+    column: $table.notesAr,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11942,6 +11998,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get notesAr => $composableBuilder(
+    column: $table.notesAr,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -12032,6 +12093,9 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
 
+  GeneratedColumn<String> get notesAr =>
+      $composableBuilder(column: $table.notesAr, builder: (column) => column);
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -12088,6 +12152,7 @@ class $$TransactionsTableTableManager
                 Value<String> fingerprint = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> notesAr = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -12110,6 +12175,7 @@ class $$TransactionsTableTableManager
                 fingerprint: fingerprint,
                 status: status,
                 notes: notes,
+                notesAr: notesAr,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -12134,6 +12200,7 @@ class $$TransactionsTableTableManager
                 Value<String> fingerprint = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> notesAr = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -12156,6 +12223,7 @@ class $$TransactionsTableTableManager
                 fingerprint: fingerprint,
                 status: status,
                 notes: notes,
+                notesAr: notesAr,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

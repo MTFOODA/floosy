@@ -57,6 +57,44 @@ void main() {
   }
 
   test(
+    'version 6 backup remains restorable after bilingual description migration',
+    () async {
+      final source = AppDependencies(
+        client: client,
+        database: _VersionSixDatabase(NativeDatabase.memory()),
+      );
+      source.currentUserId = () => 'u';
+      addTearDown(source.close);
+      await source.prepareUser('u');
+      await source.moneyRepository.recordSmsTransaction(
+        userId: 'u',
+        transaction: Transaction(
+          id: 'old-expense',
+          userId: 'u',
+          type: TransactionType.cash_expense,
+          source: TransactionSource.ai_assisted,
+          amountMinor: 1234,
+          transactionDate: DateTime(2026, 12, 11),
+          fingerprint: 'old-expense',
+          notes: 'Coffee',
+        ),
+      );
+      await source.appDatabase.customStatement(
+        'ALTER TABLE transactions DROP COLUMN notes_ar',
+      );
+      final snapshot = await source.backup.create('u', password);
+      await deps.backup.restore('u', snapshot, password);
+      final restored = (await deps.transactionRepository.getTransactions(
+        userId: 'u',
+      )).single;
+      expect(restored.notes, 'Coffee');
+      expect(restored.notesAr, isNull);
+      expect(restored.amountMinor, 1234);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
     'portable encrypted snapshot restores every table, SMS bytes, media, balances and dedupe without Auth',
     () async {
       final card = await deps.detectedCardRepository.upsertCard(
@@ -270,4 +308,10 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+}
+
+class _VersionSixDatabase extends db.AppDatabase {
+  _VersionSixDatabase(super.executor);
+  @override
+  int get schemaVersion => 6;
 }

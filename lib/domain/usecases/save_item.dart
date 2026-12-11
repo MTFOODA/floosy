@@ -1,4 +1,5 @@
 import '../entities/item_model.dart';
+import '../entities/item_icon.dart';
 import '../entities/image_reference.dart';
 import '../repositories/item_repository.dart';
 import '../repositories/financial_queries_repository.dart';
@@ -11,14 +12,15 @@ class ItemDraft {
   final int priceMinor;
   final String icon;
   final String? pickedImagePath;
-  const ItemDraft(
-      {this.existing,
-      required this.userId,
-      required this.name,
-      this.nameAr,
-      required this.priceMinor,
-      required this.icon,
-      this.pickedImagePath});
+  const ItemDraft({
+    this.existing,
+    required this.userId,
+    required this.name,
+    this.nameAr,
+    required this.priceMinor,
+    required this.icon,
+    this.pickedImagePath,
+  });
 }
 
 /// Saves the item, uploads only a newly picked device file, and records price
@@ -32,35 +34,51 @@ class SaveItem {
       throw ArgumentError('A name and positive price are required');
     }
     final existing = draft.existing;
+    final icon = itemIconForName(
+      draft.name,
+      nameAr: draft.nameAr,
+      preferred: draft.icon,
+    );
     if (existing != null && existing.userId != draft.userId) {
       throw ArgumentError('Item does not belong to this account');
     }
-    var item = existing ??
+    var item =
+        existing ??
         await _items.createItem(
-            userId: draft.userId,
-            name: draft.name.trim(),
-            nameAr: draft.nameAr,
-            priceMinor: draft.priceMinor,
-            currency: 'EGP',
-            icon: draft.icon);
-    String? image = item.imageUrl;
-    final path = draft.pickedImagePath;
-    if (path != null && isLocalFilePath(path)) {
-      image = await _images.uploadImage(
-              userId: draft.userId, itemId: item.id, filePath: path) ??
-          image;
-    }
-    if (existing != null || image != item.imageUrl) {
-      item = await _items.updateItem(item.copyWith(
+          userId: draft.userId,
           name: draft.name.trim(),
           nameAr: draft.nameAr,
           priceMinor: draft.priceMinor,
-          icon: draft.icon,
-          imageUrl: image));
+          currency: 'EGP',
+          icon: icon,
+        );
+    String? image = item.imageUrl;
+    final path = draft.pickedImagePath;
+    if (path != null && isLocalFilePath(path)) {
+      image =
+          await _images.uploadImage(
+            userId: draft.userId,
+            itemId: item.id,
+            filePath: path,
+          ) ??
+          image;
+    }
+    if (existing != null || image != item.imageUrl) {
+      item = await _items.updateItem(
+        item.copyWith(
+          name: draft.name.trim(),
+          nameAr: draft.nameAr,
+          priceMinor: draft.priceMinor,
+          icon: icon,
+          imageUrl: image,
+        ),
+      );
     }
     if (existing != null && existing.priceMinor != draft.priceMinor) {
       await _items.updatePrice(
-          itemId: existing.id, newPriceMinor: draft.priceMinor);
+        itemId: existing.id,
+        newPriceMinor: draft.priceMinor,
+      );
     }
     return item;
   }

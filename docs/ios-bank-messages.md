@@ -1,48 +1,91 @@
-# Real bank message import on iPhone
+# Bank message automation on iPhone
 
-## What is implemented
+[دليل التفعيل والتجربة بالعربية](ios-bank-messages-ar.md)
 
-On iOS 16+, the Runner app exposes **Import Bank SMS** through App Intents. A user-created Shortcuts Message automation supplies the sender and full message text. The intent writes to an encrypted, backup-excluded queue in the app's own container. No App Group, SMS-filter extension, URL containing message text, new server endpoint, or signing entitlement is required.
+## One app, system-specific instructions
 
-When Floosy is foregrounded and signed in, its iOS repository drains pending messages through the existing `SMSTransactionProcessor`. Transaction classification, bank mapping, card learning, currency handling and financial deduplication reuse the application's current implementation. Unlike Android inbox scanning, the import queue has no date cursor; a delayed or manually copied old message is not skipped by the Android import cutoff. Parsed transaction dates take priority over the supplied receipt date.
+The same signed Floosy app targets iPhone 15 through iPhone 18 families. Do not create a separate IPA per hardware model. Select setup instructions by the installed OS. Compatibility remains subject to a successful Xcode build, signing and physical-device tests; no pass on these hardware families is claimed.
 
-Successful/previously processed messages leave the queue. Processor failures remain pending. Messages that cannot produce a confirmed import remain visible for review, retry or removal under **Settings → Bank messages on iPhone**. The queue is account-bound: changing accounts does not import a previous account's messages into the new account.
+| Hardware family | Setup profile |
+| --- | --- |
+| iPhone 15 | Installed iOS 17–26: Automation tab; iOS 27+: shortcut editor |
+| iPhone 16 | Select by installed iOS, using the same app |
+| iPhone 17 | Select by installed iOS, using the same app |
+| iPhone 18 | Select by installed iOS, using the same app |
 
-## Set up a real-message automation
+The app action requires iOS 16+. Unattended Message automation requires iOS 17+; do not promise automatic Message delivery on iOS 16. Floosy cannot read the Messages database or create and enable personal automations on the user's behalf.
 
-1. Install the latest physical-device IPA using the [installation guide](iphone-installation.md). The simulator build cannot receive cellular SMS.
-2. Open Floosy, sign in, then enable **Settings → Bank messages on iPhone → Enable bank message import**.
-   iOS does not show an Android-style SMS permission dialog. This switch and the Shortcuts automation are the setup required for this import path.
-3. On the iPhone, open **Shortcuts → Automation → New Automation → Message**. Labels vary by iOS version.
-4. Select the bank sender or a sufficiently specific **Message Contains** condition. Choose **Run Immediately**, or disable **Ask Before Running** on versions that show that setting.
-5. Add **Floosy → Import Bank SMS**. Configure:
-   - **Bank sender:** the automation's **Shortcut Input → Sender** variable.
-   - **Message text:** **Shortcut Input → Content**, containing the complete original message. Do not pass the literal text `Shortcut Input`, a screenshot, or just the amount.
-   - **Received at:** leave unset for new messages; the action uses the receipt/import instant. When importing an old message manually, select its original received date and time.
-6. If your iOS version does not expose Sender as a usable text variable, create a sender-specific automation for each bank and enter that bank's exact SMS sender name. Do not hardcode one bank sender on a broad automation receiving other banks' messages.
-7. Save and allow any first-run Shortcuts permission prompt while unlocked.
-8. Receive a genuine bank SMS matching the trigger. Open Floosy, or refresh the import screen, to process it. Verify the transaction, amount, date, direction and associated card in **Transactions**. Account/card linking still requires user review where the message does not identify the card.
+This uses the public setup pattern documented by [MoneyLoop](https://docs.moneyloop.co/en/tracking/ios-shortcuts/): a currency condition supplies the complete message and sender to an app action. It does not copy proprietary internals. Apple describes [communication triggers](https://support.apple.com/guide/shortcuts/apdd711f9dff/ios), [automatic execution](https://support.apple.com/guide/shortcuts/apd602971e63/ios), and the [iOS 27 editor changes](https://developer.apple.com/videos/play/wwdc2026/310/).
 
-Apple documents [Message communication triggers](https://support.apple.com/guide/shortcuts/apdd711f9dff/ios) and [automations that can run without asking](https://support.apple.com/guide/shortcuts/apd602971e63/ios). Individual actions and device conditions can still require interaction.
+## Configure iOS 17–26
 
-## Test receipt before waiting for a new message
+1. Install a signed physical-device IPA using the [installation guide](iphone-installation.md). A simulator cannot receive cellular SMS. Sign in and enable **Settings → Bank messages on iPhone → Enable bank message import**.
+2. Open **Shortcuts → Automation → + → Message**.
+3. Set **Message Contains** to the currency spelling in the bank's actual text, such as EGP. Choose **Run Immediately**, then Next.
+4. Choose **New Blank Automation / Create New Shortcut**, search Floosy and add **Import Bank SMS**.
+5. Set **Message text** to **Shortcut Input → Content**, containing the full original body. If shown as a Message object, select Content rather than sender or subject.
+6. Set **Bank sender** to **Shortcut Input → Sender**. If Sender cannot be converted to text, restrict the trigger to one exact bank sender and enter that name. Never hardcode a bank on an automation accepting all banks.
+7. Leave **Received at** empty for new messages, close the keyboard, save and approve initial prompts while unlocked.
+8. Repeat for other currency spellings: EGP, ج.م, L.E, etc. Overlapping triggers must not cause a second financial entry.
 
-Copy an existing bank SMS from Messages. In Floosy's import screen, choose **Import a copied message**, enter its bank sender and original received time, and paste the complete text. Importing runs the real financial pipeline and can update your balances. Re-importing the same sender/body should not create a second financial transaction.
+## Configure iOS 27+
 
-You can also run **Import Bank SMS** manually from a shortcut to verify action discovery and queueing, then attach the same action to the Message automation. Use your own message locally; do not commit it or a screenshot containing account details to the repository.
+1. Enable import in Floosy as above. Create a shortcut in Shortcuts.
+2. In the shortcut editor open **Automation**, add a **Message** trigger and set its currency condition. Enable immediate execution / running while locked where offered.
+3. Add **Floosy → Import Bank SMS**, with the complete received message's Content and Sender as above; leave Received at empty.
+4. Save, enable the automation, approve initial permissions and repeat for other currency spellings.
 
-## Limits and recovery
+The implemented transport is the Message trigger. iOS 27 notification triggers require a separate bank-notification integration and are not configured or tested here. Shared shortcuts do not silently enable automations. No fabricated signed shortcut download or iCloud share link is supplied; these instructions configure the actions exposed by the installed app.
 
-- The app cannot enumerate the iOS SMS inbox or read old messages automatically. Apple's [message filtering API](https://developer.apple.com/documentation/identitylookup/sms-and-mms-message-filtering) is a different, restricted extension mechanism.
-- Receipt is queued in the background when iOS runs the automation. Balance calculation and application sync are performed while Floosy is open; this is not an always-running background Flutter service.
-- After a reboot, unlock the phone once so the protected queue becomes accessible. Import also depends on the automation remaining enabled and the app's personal signing certificate remaining valid.
-- Disabling import pauses processing and rejects new queued input; it does not erase already queued messages. Disable the Shortcuts automation too when stopping tracking.
-- Failed parsing/unknown senders remain under **Needs review**. Correct bank mapping or re-enter the message, then retry. An error does not silently discard the queued text.
-- The queue has a 1,000-message limit and rejects overflow explicitly. Process or remove queued messages before retrying the shortcut.
-- The App Intent is queued locally and does not return private balances or message bodies through Siri dialogs.
+## Local filtering and processing
 
-## Validation boundary
+1. The native intent validates the bound account, import enablement, input and storage availability.
+2. BankMessageFilter.swift screens OTP/security codes, obvious promotions and unrelated text **before storing the body**. It handles Arabic diacritics and digits, and common Arabic/English currency names. Unknown but plausible financial formats remain candidates for the existing parser and review flow.
+3. Queue duplicates are matched on account, sender and full body. Candidates enter an encrypted, backup-excluded app-local queue, with a device-only Keychain key. No message content enters URLs, logs or a new server endpoint.
+4. When Floosy is open and signed in, the repository drains up to 50 pending messages per scan through the existing SMSTransactionProcessor. Existing bank mapping, card learning, amounts, dates, directions and financial deduplication determine ledger writes. Screening alone never creates a transaction.
+5. Successful / previously processed messages leave the queue via a processing acknowledgment. A failed processor or acknowledgment leaves the message pending. Unknown financial formats remain visible for review, retry or removal.
 
-The Dart queue consumer and existing parser are validated locally using synthetic messages, including duplicate delivery, delayed timestamps, failed processing, failed acknowledgment, disabled imports and account changes. These temporary tests live in ignored `.diag`, not in the application repository.
+Receipt can run in the background when iOS permits the automation. **Financial processing currently runs when Floosy is open**; this is not an always-running Flutter ledger. The queue is account-bound, limited to 1,000 messages, and rejects overflow explicitly. Old queue data remains readable without diagnostics. New screening applies to new input, not retroactively to old pending records.
 
-Windows cannot compile the App Intents code or verify cellular Message automation delivery. Run **Floosy iPhone - Sign on Windows** in Codemagic, install the resulting IPA, and perform the device test above before treating native build, Shortcuts discovery or background receipt as verified.
+## Connection test and diagnostics
+
+Run **Floosy → Test Bank SMS Connection** in a shortcut while unlocked. Return to the import screen and pull to refresh. **Last Shortcuts test** must change. This tests action execution and secure storage without importing a message or changing money. Opening Shortcuts from Floosy does not itself run the test.
+
+Then receive a genuine matching bank SMS. The receipt time should change, followed by the processing time when Floosy processes a recognized message. Filtered and duplicate counters help distinguish ignored input from a failed trigger. These are per-account counters, not transaction totals; processing acknowledgments include previously processed messages.
+
+This test does not prove Message-trigger delivery, variable selection, parsing, locked execution or reboot recovery. Those need physical-device checks. To test an old message, paste its body, actual sender and original receipt date in Floosy; this uses the real financial pipeline and can update balances.
+
+## Physical-device acceptance matrix
+
+Record the exact hardware model, iOS patch version, app build and signing method. All rows are **pending physical-device validation** for each target family; no hardware pass is inferred from a Dart test.
+
+| Check | Expected result |
+| --- | --- |
+| Action discovery + connection test | Both actions appear; test date changes; money unchanged |
+| Real debit / credit / withdrawal, Arabic and English | Amount, currency, date, direction and bank/card correct |
+| Unknown bank / incomplete financial message | Remains for review; no invented transaction |
+| OTP + promotion | Filter count increases; body not persisted; money unchanged |
+| Same SMS from overlapping currency rules | One financial effect |
+| Internal transfer with two bank notifications | Existing transfer reconciliation remains correct |
+| Locked screen / app not foregrounded | Queued when iOS permits; processed after opening Floosy |
+| Reboot | Unlock once; delivery resumes without losing queued input |
+| Offline | Local queue retained; sync retried when connected |
+| Disable import / logout / account switch | Intake rejected or bound to current enabled owner; no cross-account import |
+| Processing failure / repeated retry | Pending message retained; no double financial write |
+
+Disable the Shortcuts automation as well as Floosy's switch to stop tracking. After reboot unlock once for protected storage access. Sideloaded signing expiry can stop execution. Old SMS history is not read automatically.
+
+## Automated checks and build boundary
+
+Committed Flutter tests cover bridge diagnostics, legacy payloads, queue consumption, account isolation, processing/acknowledgment failure, deduplication, and narrow Arabic/English setup cards with enlarged text.
+
+Run **flutter analyze --no-pub** and **flutter test --no-pub**.
+
+Both Codemagic iOS workflows compile and execute the **actual native filter** against 30 synthetic fixtures before building the app:
+
+~~~sh
+swiftc ios/Runner/BankMessageFilter.swift tool/ios-bank-filter/main.swift -o /tmp/floosy-bank-filter-test
+/tmp/floosy-bank-filter-test test/fixtures/ios_bank_message_filter.json
+~~~
+
+Windows has neither Xcode nor Swift installed here. Native filter execution, full App Intents compilation, signing, Shortcuts discovery and cellular delivery remain unverified until the Mac workflow and physical-device matrix run. **Floosy iPhone - Sign on Windows** produces one unsigned IPA for later signing; it does not publish a signed/TestFlight release.

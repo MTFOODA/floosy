@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,17 @@ class _Money implements MoneyRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _LoadedTranslations extends LocalizationsDelegate<AppLocalizations> {
+  final AppLocalizations values;
+  const _LoadedTranslations(this.values);
+  @override
+  bool isSupported(Locale locale) => locale == values.locale;
+  @override
+  Future<AppLocalizations> load(Locale locale) => SynchronousFuture(values);
+  @override
+  bool shouldReload(_LoadedTranslations old) => values != old.values;
+}
+
 void main() {
   for (final language in ['ar', 'en']) {
     testWidgets(
@@ -29,6 +41,9 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        // Asset I/O can finish after pumpAndSettle under parallel suite load.
+        final translations = AppLocalizations(Locale(language));
+        await tester.runAsync(translations.load);
         final cards = CardsCubit(_Cards(), _Money(), () => 'u', () {});
         cards.clear([
           DetectedCard(
@@ -56,8 +71,8 @@ void main() {
             child: MaterialApp(
               locale: Locale(language),
               supportedLocales: supportedLocales,
-              localizationsDelegates: const [
-                AppLocalizations.delegate,
+              localizationsDelegates: [
+                _LoadedTranslations(translations),
                 GlobalMaterialLocalizations.delegate,
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,

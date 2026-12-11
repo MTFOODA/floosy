@@ -2,11 +2,21 @@
 
 ## SMS support
 
-Floosy's direct SMS inbox reader is Android-only. On iOS 16+, use the new **Import Bank SMS** action with a Shortcuts Message automation to queue real incoming bank messages locally. Floosy processes them with its existing SMS parser when you open the app. See the [setup and testing guide](ios-bank-messages.md).
+Floosy's direct SMS inbox reader is Android-only. The **Import Bank SMS** action requires iOS 16+, while unattended Message automation requires iOS 17+. It queues explicitly supplied bank messages locally; Floosy processes them with its existing SMS parser when you open the app. One IPA targets iPhone 15 through iPhone 18 families, with setup instructions selected by installed iOS. See the [setup and testing guide](ios-bank-messages.md) or [Arabic instructions](ios-bank-messages-ar.md).
 
 This does not grant access to historical SMS or provide unrestricted background financial processing. Apple's message-filter extensions do not provide the Android inbox-reading API. See [Apple's message filtering documentation](https://developer.apple.com/documentation/identitylookup/sms-and-mms-message-filtering).
 
-## Build the device IPA in Codemagic
+## Download the Sideloadly IPA from GitHub
+
+1. Open the repository's **Actions → iPhone IPA for Sideloadly** workflow.
+2. Select a successful run for the desired commit, or use **Run workflow** on main.
+3. Download **floosy-iphone-sideloadly** from its artifacts and extract the ZIP.
+4. Use **floosy-iphone-unsigned.ipa** in Sideloadly. This is a physical-device arm64 release, packaged without signing; Sideloadly signs it using the tester's Apple account.
+5. The bundle also includes its SHA-256 checksum, source commit and bank-message setup instructions. GitHub artifact downloads require login and are retained for 14 days.
+
+The GitHub workflow checks the native message filter and builds on macOS using the same Flutter version as the local test suite. No Apple ID, signing certificate or server AI secret is required in GitHub for this unsigned build.
+
+## Alternative: build the device IPA in Codemagic
 
 1. Push the current project, including `codemagic.yaml`, to the repository connected to Codemagic.
 2. Refresh the branch configuration in Codemagic.

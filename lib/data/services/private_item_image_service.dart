@@ -65,9 +65,11 @@ class PrivateItemImageService extends ItemImageService {
     required String itemId,
   }) async {
     if (store.owner != userId) throw StateError('Account changed');
+    final id = 'item-images/$userId/$itemId';
+    final versions = '$id/';
     await store.database.customStatement(
-      'DELETE FROM private_media WHERE owner=? AND id=?',
-      [userId, 'item-images/$userId/$itemId'],
+      'DELETE FROM private_media WHERE owner=? AND (id=? OR substr(id,1,?)=?)',
+      [userId, id, versions.length, versions],
     );
   }
 }

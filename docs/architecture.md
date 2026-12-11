@@ -67,7 +67,7 @@ lib/
 | `ConfigureCard` | Apply card settings while preserving balances on eligibility-only changes |
 | `UpdateProfile` | Update the name and phone while retaining existing profile preferences |
 | `LoadBudgets` | Combine budgets with actual category spending |
-| `GetFinancialOverview` | Collect the financial facts used by the assistant |
+| `AssistantTools` | Calculate local assistant statistics and validate confirmed item, transaction and reminder writes |
 
 Simple commands can call a domain repository contract directly from a Cubit. Multi-step scenarios and business decisions have explicit use cases. Repository implementations own atomic persistence, synchronization, and retries. `TransactionMovementReconciler` in Data rebuilds derived ledger movements after edits; the composition root only wires it into the repository.
 
@@ -85,6 +85,19 @@ Simple commands can call a domain repository contract directly from a Cubit. Mul
 `LoadState<T>` represents loading, success, and failure while retaining displayed values during refresh. `AsyncCubit<T>` rejects obsolete results and ignores completion after closure.
 
 `AppRuntime` coordinates streams outside widgets; Cubits do not subscribe directly to each other. `RefreshCubit` coalesces related write notifications. An account change clears the previous account's view state before new reads begin. Appearance and eye changes refresh card presentation without recalculating financial values.
+
+The bottom navigation remembers root-tab visits back to Home. A system back
+gesture first closes a detail route or dialog normally, then walks root-tab
+history. Selecting Home clears that history. At Home, one back shows a localized
+exit hint; a second within two seconds calls `SystemNavigator.pop`. The timer is
+cancelled when the user changes tabs or the shell is disposed.
+
+Item cards share a compact photo grid across Home and Items. Until a real photo
+is selected or generated, a name-based icon is shown, including a live preview
+while editing. `itemIconForName` matches Arabic/English names to stable icon keys;
+creation persists the key through the shared item repository for both manual and
+AI flows. Generic legacy items infer an icon at display time without rewriting
+records. Explicit icon choices and real pictures take precedence.
 
 Widgets retain transient form controllers, password visibility, and dialogs. Shared data, asynchronous command state, and business rules live in Cubits and Domain.
 
@@ -141,6 +154,8 @@ startup initializes locally and does not invoke the historical cloud importer.
 Financial adapters are bound to local
 storage in `composition_root.dart`; their legacy `RemoteDataSource` base types
 are transitional contracts, not active network synchronization. Normal Supabase
-traffic has a default-deny financial boundary. See
+traffic has a default-deny financial boundary. The explicitly enabled
+[cloud financial assistant](financial-assistant.md) uses a separate authenticated
+gateway for aggregated context; calculations and confirmed writes remain local. See
 [the local-first rollout and validation details](local-first-migration.md),
 including production changes awaiting approval and platform limits.

@@ -1,6 +1,7 @@
 import '../../domain/repositories/item_repository.dart' as domain;
 import 'package:uuid/uuid.dart';
 import '../../domain/entities/item_model.dart';
+import '../../domain/entities/item_icon.dart';
 import '../remote/datasources/item_remote_datasource.dart';
 import '../local/datasources/item_local_datasource.dart';
 import '../../core/utils/app_logger.dart';
@@ -9,10 +10,7 @@ class ItemRepository implements domain.ItemRepository {
   final ItemRemoteDataSource remoteDataSource;
   final ItemLocalDataSource? localDataSource;
 
-  ItemRepository({
-    required this.remoteDataSource,
-    this.localDataSource,
-  });
+  ItemRepository({required this.remoteDataSource, this.localDataSource});
 
   /// Get all active items for a user (local-first, then remote sync).
   @override
@@ -61,8 +59,10 @@ class ItemRepository implements domain.ItemRepository {
     for (final item in items) {
       try {
         await localDataSource!.upsertItem(item);
-        logDebug('ITEM_SYNC upserted ${item.id} '
-            'image_url=${item.imageUrl == null ? "null" : "set"}');
+        logDebug(
+          'ITEM_SYNC upserted ${item.id} '
+          'image_url=${item.imageUrl == null ? "null" : "set"}',
+        );
       } catch (e) {
         logError('ITEM_SYNC failed for item ${item.id}', e);
       }
@@ -103,7 +103,7 @@ class ItemRepository implements domain.ItemRepository {
       priceMinor: priceMinor,
       currency: currency,
       categoryId: categoryId,
-      icon: icon,
+      icon: itemIconForName(name, nameAr: nameAr, preferred: icon),
       imageUrl: imageUrl,
       isActive: true,
       isArchived: false,
@@ -169,8 +169,9 @@ class ItemRepository implements domain.ItemRepository {
       await remoteDataSource.archiveItem(itemId);
       final localItem = await localDataSource?.getItem(itemId);
       if (localItem != null) {
-        await localDataSource
-            ?.updateItem(localItem.copyWith(isArchived: true, isActive: false));
+        await localDataSource?.updateItem(
+          localItem.copyWith(isArchived: true, isActive: false),
+        );
       }
     } catch (e) {
       logError('Error archiving item: $e');
@@ -214,10 +215,12 @@ class ItemRepository implements domain.ItemRepository {
     try {
       final items = await remoteDataSource.getActiveItems(userId);
       return items
-          .where((item) =>
-              item.name.toLowerCase().contains(query.toLowerCase()) ||
-              (item.nameAr?.toLowerCase().contains(query.toLowerCase()) ??
-                  false))
+          .where(
+            (item) =>
+                item.name.toLowerCase().contains(query.toLowerCase()) ||
+                (item.nameAr?.toLowerCase().contains(query.toLowerCase()) ??
+                    false),
+          )
           .toList();
     } catch (e) {
       logError('Error searching items: $e');

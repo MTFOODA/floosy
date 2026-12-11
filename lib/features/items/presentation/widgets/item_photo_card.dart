@@ -3,6 +3,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_design_system.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/widgets/common/item_image.dart';
+import '../../../../core/widgets/common/item_icon.dart';
 import '../../../../domain/entities/item_model.dart';
 import '../../../../domain/entities/recurring_item.dart';
 
@@ -50,28 +51,17 @@ class ItemPhotoCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AspectRatio(
-                  aspectRatio: 1.7,
+                  aspectRatio: 2.2,
                   child: FloosyItemImage(
                     imageUrl: item.imageUrl,
                     radius: 0,
                     fit: BoxFit.cover,
-                    fallback: ColoredBox(
-                      color: context.fc.elevatedSurface,
-                      child: Center(
-                        child: Text(
-                          l.isArabic ? 'بدون صورة' : 'No photo',
-                          style: TextStyle(
-                            color: context.fc.textMuted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
+                    fallback: ItemIconPlaceholder.item(item),
                   ),
                 ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -140,7 +130,7 @@ class ItemPhotoGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth < 300
+      final columns = constraints.maxWidth < 260
           ? 1
           : constraints.maxWidth < 700
           ? 2
@@ -157,7 +147,7 @@ class ItemPhotoGrid extends StatelessWidget {
           crossAxisCount: columns,
           crossAxisSpacing: 14,
           mainAxisSpacing: 14,
-          mainAxisExtent: width / 1.7 + 38 + 88 * scale,
+          mainAxisExtent: width / 2.2 + 22 + 88 * scale,
         ),
         itemCount: items.length,
         itemBuilder: (_, index) {

@@ -31,6 +31,7 @@ class TransactionLocalDataSource {
             fingerprint: Value(transaction.fingerprint),
             status: Value(transaction.status.toString()),
             notes: Value(transaction.notes),
+            notesAr: Value(transaction.notesAr),
             createdAt: Value(transaction.createdAt ?? DateTime.now()),
             updatedAt: Value(transaction.updatedAt ?? DateTime.now()),
           ),
@@ -87,6 +88,7 @@ class TransactionLocalDataSource {
         fingerprint: Value(transaction.fingerprint),
         status: Value(transaction.status.toString()),
         notes: Value(transaction.notes),
+        notesAr: Value(transaction.notesAr),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -268,6 +270,7 @@ class TransactionLocalDataSource {
       fingerprint: row.fingerprint,
       status: _parseTransactionStatus(row.status),
       notes: row.notes,
+      notesAr: row.notesAr,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

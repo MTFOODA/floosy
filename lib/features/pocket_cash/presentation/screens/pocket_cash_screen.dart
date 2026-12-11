@@ -136,7 +136,13 @@ class _PocketCashScreenState extends State<PocketCashScreen> {
         return Card(
           child: ListTile(
             leading: Icon(_movementIcon(m.type)),
-            title: Text(m.description ?? _movementLabel(l, m.type)),
+            title: Text(
+              context.read<PocketCashCubit>().movementDescription(
+                    m,
+                    arabic: l.isArabic,
+                  ) ??
+                  _movementLabel(l, m.type),
+            ),
             subtitle: Text(
               m.movementDate.toLocal().toString().substring(0, 16),
             ),

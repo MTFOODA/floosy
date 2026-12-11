@@ -166,7 +166,7 @@ class IosBankMessageRepository extends WidgetsBindingObserver
         if (_generation != generation) break;
         if (known || recorded) {
           if (recorded) created++;
-          await bridge.updateMessage(userId, message.id, 'remove');
+          await bridge.updateMessage(userId, message.id, 'processed');
           if (!recorded) {
             skipped++;
           }

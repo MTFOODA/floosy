@@ -18,6 +18,16 @@ const _controls = [
   'sms-settlement-review-v1',
 ];
 
+// SQLite appends migrated columns while new databases use declaration order.
+// Compare complete row values independently of map/column insertion order.
+String _canonicalRows(List rows) => jsonEncode([
+  for (final row in rows)
+    {
+      for (final key in ((row as Map).keys.cast<String>().toList()..sort()))
+        key: row[key],
+    },
+]);
+
 List<int> _random(int size) {
   final random = Random.secure();
   return List.generate(size, (_) => random.nextInt(256));
@@ -185,7 +195,8 @@ class EncryptedBackupService implements BackupRepository {
       if (data['owner'] != user) throw const BackupFailure('account');
       if (data['format'] != 'FloosyBackup' ||
           data['version'] != 1 ||
-          data['schema'] != store.database.schemaVersion ||
+          (data['schema'] != store.database.schemaVersion &&
+              data['schema'] != 6) ||
           data['tables'] is! Map ||
           DateTime.tryParse(data['created_at']?.toString() ?? '') == null) {
         throw const BackupFailure('invalid');
@@ -202,6 +213,14 @@ class EncryptedBackupService implements BackupRepository {
         final columns = info.map((r) => r.read<String>('name')).toSet();
         if (tables[table] is! List) throw const BackupFailure('invalid');
         for (final raw in tables[table] as List) {
+          // Version 7 adds only an optional Arabic description. Accept existing
+          // version 6 backups and normalize them before the strict row check.
+          if (data['schema'] == 6 && table == 'transactions' && raw is Map) {
+            if (raw.containsKey('notes_ar')) {
+              throw const BackupFailure('invalid');
+            }
+            raw['notes_ar'] = null;
+          }
           if (raw is! Map ||
               raw.length != columns.length ||
               !columns.every(raw.containsKey)) {
@@ -298,7 +317,8 @@ class EncryptedBackupService implements BackupRepository {
       // Read every restored row back before committing: includes exact integer
       // amounts, movements, card configuration, compressed SMS and image bytes.
       for (final table in _tables) {
-        if (jsonEncode(await _rows(table, user)) != jsonEncode(tables[table])) {
+        if (_canonicalRows(await _rows(table, user)) !=
+            _canonicalRows(tables[table] as List)) {
           throw const BackupFailure('verification');
         }
       }

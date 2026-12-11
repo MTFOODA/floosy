@@ -1,0 +1,75 @@
+name: iPhone IPA for Sideloadly
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-sideload.yml'
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.*'
+      - 'tool/ios-bank-filter/**'
+      - 'test/fixtures/ios_bank_message_filter.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-sideload-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up tested Flutter version
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+      - name: Get packages
+        run: flutter pub get
+      - name: Check native bank-message filtering
+        run: |
+          set -euo pipefail
+          swiftc ios/Runner/BankMessageFilter.swift tool/ios-bank-filter/main.swift -o "$RUNNER_TEMP/floosy-bank-filter-test"
+          "$RUNNER_TEMP/floosy-bank-filter-test" test/fixtures/ios_bank_message_filter.json
+          plutil -lint ios/Runner/Info.plist
+      - name: Build release for a physical iPhone
+        run: flutter build ios --release --no-codesign
+      - name: Package and validate unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/Payload
+          ditto build/ios/iphoneos/Runner.app artifacts/Payload/Runner.app
+          test -f artifacts/Payload/Runner.app/Info.plist
+          test -x artifacts/Payload/Runner.app/Runner
+          file artifacts/Payload/Runner.app/Runner
+          lipo -verify_arch arm64 artifacts/Payload/Runner.app/Runner
+          ditto -c -k --keepParent artifacts/Payload artifacts/floosy-iphone-unsigned.ipa
+          unzip -t artifacts/floosy-iphone-unsigned.ipa
+          cp docs/iphone-installation.md artifacts/INSTALL.md
+          cp docs/ios-bank-messages-ar.md artifacts/BANK-MESSAGES-AR.md
+          printf '%s\n' "$GITHUB_SHA" > artifacts/SOURCE-COMMIT.txt
+          cd artifacts
+          shasum -a 256 floosy-iphone-unsigned.ipa > SHA256SUMS.txt
+      - name: Upload IPA and installation instructions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: floosy-iphone-sideloadly
+          path: |
+            artifacts/floosy-iphone-unsigned.ipa
+            artifacts/INSTALL.md
+            artifacts/BANK-MESSAGES-AR.md
+            artifacts/SOURCE-COMMIT.txt
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

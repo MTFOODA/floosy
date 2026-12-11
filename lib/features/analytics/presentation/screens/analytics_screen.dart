@@ -214,7 +214,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       if (largest == null || t.amountMinor > largest.amountMinor) largest = t;
     }
     final largestSubtitle =
-        largest?.merchantName ??
+        largest?.displayDescription(arabic: l.isArabic) ??
         (largest != null ? transactionTypeLabel(l, largest.type) : '-');
 
     final typeCounts = <TransactionType, int>{};

@@ -6,6 +6,7 @@ import '../../../../core/theme/app_design_system.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/widgets/common/item_image.dart';
+import '../../../../core/widgets/common/item_icon.dart';
 import '../../../../domain/entities/image_reference.dart';
 import '../../../../domain/entities/item_model.dart';
 import '../../../../domain/entities/recurring_item.dart';
@@ -92,6 +93,8 @@ class _ItemEditorDialogState extends State<ItemEditorDialog> {
             children: [
               _ImagePickerTile(
                 imageUrl: imageUrl,
+                name: nameController.text,
+                nameAr: nameArController.text,
                 onPicked: (path) {
                   if (mounted) setState(() => imageUrl = path);
                 },
@@ -99,11 +102,13 @@ class _ItemEditorDialogState extends State<ItemEditorDialog> {
               const SizedBox(height: 18),
               TextField(
                 controller: nameController,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(labelText: l['itemName']),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: nameArController,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(labelText: l['itemNameAr']),
               ),
               const SizedBox(height: 8),
@@ -212,9 +217,16 @@ class _ItemEditorDialogState extends State<ItemEditorDialog> {
 
 class _ImagePickerTile extends StatelessWidget {
   final String? imageUrl;
+  final String name;
+  final String? nameAr;
   final ValueChanged<String> onPicked;
 
-  const _ImagePickerTile({required this.imageUrl, required this.onPicked});
+  const _ImagePickerTile({
+    required this.imageUrl,
+    required this.onPicked,
+    required this.name,
+    this.nameAr,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -239,7 +251,7 @@ class _ImagePickerTile extends StatelessWidget {
       },
       child: Container(
         width: double.infinity,
-        height: 156,
+        height: 120,
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
@@ -252,20 +264,24 @@ class _ImagePickerTile extends StatelessWidget {
                         File(imageUrl!),
                         fit: BoxFit.cover,
                         width: double.infinity,
-                        height: 156,
+                        height: 120,
                       ),
                     )
                   : FloosyItemImage(
                       imageUrl: imageUrl,
                       width: double.infinity,
-                      height: 156,
+                      height: 120,
                       radius: 12,
-                      fallback: const SizedBox(),
+                      fallback: ItemIconPlaceholder(name: name, nameAr: nameAr),
                     ))
             : Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.add_a_photo_outlined),
+                  SizedBox(
+                    width: 72,
+                    height: 64,
+                    child: ItemIconPlaceholder(name: name, nameAr: nameAr),
+                  ),
                   const SizedBox(height: 4),
                   Text(l['itemImage'], style: const TextStyle(fontSize: 10)),
                 ],

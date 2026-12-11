@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../domain/usecases/create_manual_transaction.dart';
 import '../domain/usecases/delete_transaction.dart';
 import '../domain/usecases/remove_empty_duplicate_card.dart';
-import '../domain/usecases/get_financial_overview.dart';
+import '../domain/usecases/assistant_tools.dart';
 import '../features/ai/presentation/cubit/ai_chat_cubit.dart';
 import '../domain/usecases/save_transaction_edit.dart';
 import 'dart:async';
@@ -129,6 +129,7 @@ class AppRuntime {
     repositories.cash,
     _userId,
     refresh.refresh,
+    transactions: repositories.transactions,
   );
   late final salary = SalaryPlanCubit(
     repositories.salary,
@@ -158,15 +159,22 @@ class AppRuntime {
   late final sms = SmsCubit(repositories.sms);
   late final mappings = BankMappingsCubit(repositories.mappings);
   late final chat = AIChatCubit(
-    GetFinancialOverview(
+    repositories.assistant,
+    AssistantTools(
       transactions: repositories.transactions,
       money: repositories.money,
       items: repositories.items,
-      budgets: repositories.budgets,
+      queries: repositories.queries,
+      recurring: repositories.recurringItems,
+      salary: repositories.salary,
+      cards: repositories.cards,
+      currentUser: _userId,
+      imageStore: repositories.assistantImages,
     ),
-    repositories.salary,
     _userId,
     () => finance.state.map((snapshot) => snapshot.card).value,
+    refresh.refresh,
+    history: repositories.assistantHistory,
   );
   final filter = TransactionFilterCubit();
   final List<StreamSubscription<dynamic>> _subscriptions = [];

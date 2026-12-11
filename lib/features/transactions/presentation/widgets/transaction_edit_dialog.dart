@@ -361,7 +361,7 @@ class _TransactionEditDialogState extends State<TransactionEditDialog> {
         Opacity(
           opacity: .6,
           child: TextFormField(
-            initialValue: p.transaction.notes,
+            initialValue: p.transaction.localizedNotes(arabic: l.isArabic),
             minLines: 1,
             maxLines: 4,
             enabled: false,
