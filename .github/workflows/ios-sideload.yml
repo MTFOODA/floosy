@@ -53,7 +53,7 @@ jobs:
           test -f artifacts/Payload/Runner.app/Info.plist
           test -x artifacts/Payload/Runner.app/Runner
           file artifacts/Payload/Runner.app/Runner
-          lipo -verify_arch arm64 artifacts/Payload/Runner.app/Runner
+          lipo artifacts/Payload/Runner.app/Runner -verify_arch arm64
           ditto -c -k --keepParent artifacts/Payload artifacts/floosy-iphone-unsigned.ipa
           unzip -t artifacts/floosy-iphone-unsigned.ipa
           cp docs/iphone-installation.md artifacts/INSTALL.md
