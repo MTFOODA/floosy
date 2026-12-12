@@ -88,4 +88,4 @@ swiftc ios/Runner/BankMessageFilter.swift tool/ios-bank-filter/main.swift -o /tm
 /tmp/floosy-bank-filter-test test/fixtures/ios_bank_message_filter.json
 ~~~
 
-Windows has neither Xcode nor Swift installed here. Native filter execution, full App Intents compilation, signing, Shortcuts discovery and cellular delivery remain unverified until the Mac workflow and physical-device matrix run. **Floosy iPhone - Sign on Windows** produces one unsigned IPA for later signing; it does not publish a signed/TestFlight release.
+On 12 December 2026, the [GitHub iPhone build](https://github.com/MTFOODA/floosy/actions/runs/48977113664) passed all 30 native filter fixtures, compiled the release with Xcode, and packaged and validated an arm64 physical-device IPA from commit 131f1c50379ff8104e51796acfeb099c7397a70b. The downloaded archive's CRC and SHA-256 also passed local verification. The artifact contains both bank-message App Intents and is unsigned for Sideloadly; no signed/TestFlight release is published. Physical installation, Shortcuts discovery and cellular delivery still require the device acceptance matrix above.
