@@ -59,13 +59,16 @@ class _BankScopedSiblings {
 ///     user explicitly edited.
 class SmartCardResolutionService {
   final Future<List<String>> Function(
-          String userId, String transactionId, List<String> candidates)?
-      filterSmsSiblings;
+    String userId,
+    String transactionId,
+    List<String> candidates,
+  )?
+  filterSmsSiblings;
   final Future<List<DetectedCard>> Function(String userId) _cards;
   final Future<List<Transaction>> Function(String userId) _transactions;
   final Future<Map<String, String>> Function(String userId) _bankNames;
   final Future<int> Function(List<String> transactionIds, String cardId)
-      _assignAtomically;
+  _assignAtomically;
 
   /// Every distinct bank name the user's positively-identified SMS detection
   /// records carry, so the canonical matcher can recover the concrete spellings
@@ -76,8 +79,11 @@ class SmartCardResolutionService {
   /// the linked detection row, `card_last4 IS NULL`, and the same canonical
   /// transaction TYPE.
   final Future<List<String>> Function(
-          String userId, List<String> bankNames, String type)
-      _findNullLast4IdsForBankNames;
+    String userId,
+    List<String> bankNames,
+    String type,
+  )
+  _findNullLast4IdsForBankNames;
 
   /// The same bank, the same transaction type and an already-correct Last 4,
   /// but no card link yet.
@@ -86,7 +92,8 @@ class SmartCardResolutionService {
     required List<String> bankNames,
     required String last4,
     required String type,
-  }) _findMissingCardIdIdsForIdentity;
+  })
+  _findMissingCardIdIdsForIdentity;
 
   /// THE authoritative local write for a user-confirmed identity: the edited
   /// row, every same-user/same-bank sibling missing its Last 4, and the linked
@@ -100,10 +107,11 @@ class SmartCardResolutionService {
     required String cardId,
     required String last4,
     required List<String> siblingTransactionIds,
-  }) _applyBankScopedIdentity;
+  })
+  _applyBankScopedIdentity;
 
   final Future<void> Function(String transactionId, String cardId)
-      _assignRemote;
+  _assignRemote;
 
   /// Creates or returns the persistent card identity for
   /// `user + bank + last4`. Injected so this service stays free of storage
@@ -113,7 +121,8 @@ class SmartCardResolutionService {
     String userId,
     String last4,
     String bankName,
-  ) _learnCardIdentity;
+  )
+  _learnCardIdentity;
 
   SmartCardResolutionService({
     this.filterSmsSiblings,
@@ -121,42 +130,46 @@ class SmartCardResolutionService {
     required Future<List<Transaction>> Function(String userId) transactions,
     required Future<Map<String, String>> Function(String userId) bankNames,
     required Future<int> Function(List<String> transactionIds, String cardId)
-        assignAtomically,
+    assignAtomically,
     required Future<List<String>> Function(String userId)
-        distinctDetectedBankNames,
+    distinctDetectedBankNames,
     required Future<List<String>> Function(
       String userId,
       List<String> bankNames,
       String type,
-    ) findNullLast4IdsForBankNames,
+    )
+    findNullLast4IdsForBankNames,
     required Future<List<String>> Function({
       required String userId,
       required List<String> bankNames,
       required String last4,
       required String type,
-    }) findMissingCardIdIdsForIdentity,
+    })
+    findMissingCardIdIdsForIdentity,
     required Future<BankScopedIdentityWriteResult> Function({
       required String transactionId,
       required String cardId,
       required String last4,
       required List<String> siblingTransactionIds,
-    }) applyBankScopedIdentity,
+    })
+    applyBankScopedIdentity,
     required Future<DetectedCard> Function(
       String userId,
       String last4,
       String bankName,
-    ) learnCardIdentity,
+    )
+    learnCardIdentity,
     Future<void> Function(String transactionId, String cardId)? assignRemote,
-  })  : _cards = cards,
-        _transactions = transactions,
-        _bankNames = bankNames,
-        _assignAtomically = assignAtomically,
-        _distinctDetectedBankNames = distinctDetectedBankNames,
-        _findNullLast4IdsForBankNames = findNullLast4IdsForBankNames,
-        _findMissingCardIdIdsForIdentity = findMissingCardIdIdsForIdentity,
-        _applyBankScopedIdentity = applyBankScopedIdentity,
-        _learnCardIdentity = learnCardIdentity,
-        _assignRemote = assignRemote ?? ((_, __) async {});
+  }) : _cards = cards,
+       _transactions = transactions,
+       _bankNames = bankNames,
+       _assignAtomically = assignAtomically,
+       _distinctDetectedBankNames = distinctDetectedBankNames,
+       _findNullLast4IdsForBankNames = findNullLast4IdsForBankNames,
+       _findMissingCardIdIdsForIdentity = findMissingCardIdIdsForIdentity,
+       _applyBankScopedIdentity = applyBankScopedIdentity,
+       _learnCardIdentity = learnCardIdentity,
+       _assignRemote = assignRemote ?? ((_, __) async {});
 
   /// Mirrors the committed identity to Supabase WITHOUT blocking the caller.
   ///
@@ -181,11 +194,15 @@ class SmartCardResolutionService {
     required String last4,
     required String bank,
   }) async {
-    logInfo('[SMART CARD] looking for existing card identity '
-        'user=$userId bank=$bank last4=$last4');
+    logInfo(
+      '[SMART CARD] looking for existing card identity '
+      'user=$userId bank=$bank last4=$last4',
+    );
     final card = await _learnCardIdentity(userId, last4, bank);
-    logInfo('[SMART CARD] cardId=${card.id} '
-        'bankName=${card.bankName} last4=${card.last4}');
+    logInfo(
+      '[SMART CARD] cardId=${card.id} '
+      'bankName=${card.bankName} last4=${card.last4}',
+    );
     return card;
   }
 
@@ -234,17 +251,18 @@ class SmartCardResolutionService {
     final names = await _distinctDetectedBankNames(userId);
     final matching = <String>[];
     for (final name in names) {
-      if (normalizeBankIdentity(name) == bank) matching.add(name);
+      if (sameIssuingBank(name, bank)) matching.add(name);
     }
     if (matching.isEmpty) {
       return const _BankScopedSiblings([], []);
     }
 
     // Set 1: the row the user is actually supplying the missing number for.
-    final last4Missing =
-        (await _findNullLast4IdsForBankNames(userId, matching, type))
-            .where((id) => id != excludeId)
-            .toList();
+    final last4Missing = (await _findNullLast4IdsForBankNames(
+      userId,
+      matching,
+      type,
+    )).where((id) => id != excludeId).toList();
 
     // Set 2: same user + same bank + same type + the number is ALREADY the
     // confirmed one, but the card link is still missing. Nothing is guessed
@@ -291,6 +309,7 @@ class SmartCardResolutionService {
     required String transactionId,
     required String? last4,
     String? bankIdentityOverride,
+    String? confirmedCardId,
   }) async {
     // 1. Validate. A malformed number is never "repaired" into an identity.
     final normalized = normalizeCardLast4(last4);
@@ -303,7 +322,8 @@ class SmartCardResolutionService {
         ),
       );
       logInfo(
-          'CARD_LEARN_REJECTED txn=$transactionId ${result.resolution.reason}');
+        'CARD_LEARN_REJECTED txn=$transactionId ${result.resolution.reason}',
+      );
       return result;
     }
 
@@ -317,8 +337,10 @@ class SmartCardResolutionService {
       // mapping, because that would let one bank's card claim another bank's
       // transactions. The Last 4 is still saved on the row by the caller; the
       // row simply stays unresolved until a bank is known.
-      logInfo('CARD_LEARN_REJECTED txn=$transactionId '
-          'unresolved: transaction has no bank identity');
+      logInfo(
+        'CARD_LEARN_REJECTED txn=$transactionId '
+        'unresolved: transaction has no bank identity',
+      );
       return const SmartResolutionResult(
         resolution: Unresolved('no_bank_identity'),
       );
@@ -326,11 +348,29 @@ class SmartCardResolutionService {
 
     // 3. Create or find the persistent identity for this user + bank + last4.
     // 3. Create or find the persistent identity for this user + bank + last4.
-    final card = await _findOrCreateIdentity(
-      userId: userId,
-      last4: normalized,
-      bank: bank,
-    );
+    final confirmed = confirmedCardId == null
+        ? null
+        : (await _cards(userId))
+              .where(
+                (c) =>
+                    c.id == confirmedCardId &&
+                    c.userId == userId &&
+                    c.last4 == normalized &&
+                    sameIssuingBank(c.bankName, bank),
+              )
+              .firstOrNull;
+    if (confirmedCardId != null && confirmed == null) {
+      throw StateError(
+        'Confirmed card does not match the transaction identity',
+      );
+    }
+    final card =
+        confirmed ??
+        await _findOrCreateIdentity(
+          userId: userId,
+          last4: normalized,
+          bank: bank,
+        );
 
     // 4. Select the siblings: SAME USER + SAME canonical bank + SAME canonical
     //    transaction type, and MISSING a card_last4.
@@ -345,14 +385,12 @@ class SmartCardResolutionService {
     //    confirmation therefore never reaches an `atm_withdrawal` sibling of
     //    the same card, while an `atm_withdrawal` confirmation still propagates
     //    across other ATM rows of that card.
-    final edited = (await _transactions(userId))
-        .where((t) => t.id == transactionId)
-        .firstOrNull;
+    final edited = (await _transactions(
+      userId,
+    )).where((t) => t.id == transactionId).firstOrNull;
     if (edited == null) {
       logInfo('CARD_LEARN_SKIPPED txn=$transactionId reason=no_row');
-      return const SmartResolutionResult(
-        resolution: Unresolved('no_row'),
-      );
+      return const SmartResolutionResult(resolution: Unresolved('no_row'));
     }
     final type = edited.type.toString();
 
@@ -364,15 +402,20 @@ class SmartCardResolutionService {
       type: type,
     );
     if (filterSmsSiblings != null) {
-      final allowed = await filterSmsSiblings!(userId, transactionId,
-          [...siblings.last4MissingIds, ...siblings.cardLinkMissingIds]);
+      final allowed = await filterSmsSiblings!(userId, transactionId, [
+        ...siblings.last4MissingIds,
+        ...siblings.cardLinkMissingIds,
+      ]);
       siblings = _BankScopedSiblings(
-          siblings.last4MissingIds.where(allowed.contains).toList(),
-          siblings.cardLinkMissingIds.where(allowed.contains).toList());
+        siblings.last4MissingIds.where(allowed.contains).toList(),
+        siblings.cardLinkMissingIds.where(allowed.contains).toList(),
+      );
     }
-    logInfo('BANK_SCOPED_CANDIDATES bank=$bank type=$type '
-        'last4Missing=${siblings.last4MissingIds.length} '
-        'cardLinkMissing=${siblings.cardLinkMissingIds.length}');
+    logInfo(
+      'BANK_SCOPED_CANDIDATES bank=$bank type=$type '
+      'last4Missing=${siblings.last4MissingIds.length} '
+      'cardLinkMissing=${siblings.cardLinkMissingIds.length}',
+    );
 
     // 5. ONE local Drift transaction. The edited row is written
     //    unconditionally (the user confirmed this exact transaction); siblings
@@ -388,24 +431,25 @@ class SmartCardResolutionService {
         ...siblings.cardLinkMissingIds,
       ],
     );
-    logInfo('BANK_SCOPED_COMMIT cardId=${card.id} cardLast4=$normalized '
-        'edited=${write.editedRows} siblingLast4=${write.siblingLast4Rows} '
-        'siblingCard=${write.siblingCardRows} sms=${write.smsRows}');
+    logInfo(
+      'BANK_SCOPED_COMMIT cardId=${card.id} cardLast4=$normalized '
+      'edited=${write.editedRows} siblingLast4=${write.siblingLast4Rows} '
+      'siblingCard=${write.siblingCardRows} sms=${write.smsRows}',
+    );
 
     // 6. The local commit is DONE. Supabase is mirrored in the BACKGROUND so the
     //    UI refreshes immediately instead of waiting on network latency.
-    _mirrorRemoteInBackground(
-      <String>[
-        transactionId,
-        ...siblings.last4MissingIds,
-        ...siblings.cardLinkMissingIds,
-      ],
-      card.id,
-    );
+    _mirrorRemoteInBackground(<String>[
+      transactionId,
+      ...siblings.last4MissingIds,
+      ...siblings.cardLinkMissingIds,
+    ], card.id);
 
-    logInfo('CARD_LEARN_APPLIED user=$userId bank=$bank last4=$normalized '
-        'card=${card.id} edited=$transactionId '
-        'propagated=${write.siblingLast4Rows}');
+    logInfo(
+      'CARD_LEARN_APPLIED user=$userId bank=$bank last4=$normalized '
+      'card=${card.id} edited=$transactionId '
+      'propagated=${write.siblingLast4Rows}',
+    );
 
     return SmartResolutionResult(
       resolution: Resolved(card),
@@ -463,8 +507,10 @@ class SmartCardResolutionService {
     );
 
     if (resolution is! Resolved) {
-      logInfo('CARD_RESOLUTION_NOT_PROVEN txn=$transactionId '
-          '${resolution.reason}');
+      logInfo(
+        'CARD_RESOLUTION_NOT_PROVEN txn=$transactionId '
+        '${resolution.reason}',
+      );
       return SmartResolutionResult(resolution: resolution);
     }
 
@@ -509,9 +555,11 @@ class SmartCardResolutionService {
     // caller (and therefore the UI) never waits on network latency.
     _mirrorRemoteInBackground(<String>[transactionId, ...candidates], card.id);
 
-    logInfo('CARD_RESOLUTION_APPLIED card=${card.id} last4=${card.last4} '
-        'bank=${card.bankName} edited=$transactionId '
-        'propagated=${candidates.length}');
+    logInfo(
+      'CARD_RESOLUTION_APPLIED card=${card.id} last4=${card.last4} '
+      'bank=${card.bankName} edited=$transactionId '
+      'propagated=${candidates.length}',
+    );
 
     return SmartResolutionResult(
       resolution: resolution,

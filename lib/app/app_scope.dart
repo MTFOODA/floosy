@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'app_runtime.dart';
 import '../core/services/item_notification_background.dart';
@@ -31,6 +32,8 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
     widget.runtime.setForeground(
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
+    // إشعارات الخلفية والمنفذ المحلي خاصان بالتطبيق الأصلي، وليس المتصفح.
+    if (kIsWeb) return;
     final port = ReceivePort();
     if (IsolateNameServer.registerPortWithName(
       port.sendPort,
@@ -92,6 +95,7 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
           BlocProvider.value(value: runtime.finance),
           BlocProvider.value(value: runtime.items),
           BlocProvider.value(value: runtime.recurringItems),
+          BlocProvider.value(value: runtime.creditRepayments),
           BlocProvider.value(value: runtime.profile),
           BlocProvider.value(value: runtime.budgets),
           BlocProvider.value(value: runtime.analytics),

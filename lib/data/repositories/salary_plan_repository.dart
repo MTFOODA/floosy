@@ -54,6 +54,7 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       startingBalanceMinor: plan.startingBalanceMinor,
       autoDetectSalary: plan.autoDetectSalary,
       effectiveFrom: plan.effectiveFrom,
+      detection: plan.detection,
     );
     await _records.put(_activeKind, migrated.toJson(_planId(cardId)));
     await _records.delete(_activeKind, _activeId);
@@ -71,11 +72,17 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
     String? bankName,
     bool autoDetectSalary = true,
     DateTime? effectiveFrom,
+    SalaryDetectionSettings? detection,
   }) async {
     if (monthlySalaryMinor <= 0) {
       throw ArgumentError.value(monthlySalaryMinor, 'monthlySalaryMinor');
     }
     final safeDay = cycleStartDay.clamp(1, 31).toInt();
+    final detectionSettings =
+        detection ??
+        (await getPlan(userId, cardId: cardId))?.detection ??
+        const SalaryDetectionSettings();
+    detectionSettings.validate();
     final base = effectiveFrom ?? _cycleStart(DateTime.now(), safeDay);
     final plan = SalaryPlan(
       cardId: cardId,
@@ -86,6 +93,7 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       startingBalanceMinor: startingBalanceMinor < 0 ? 0 : startingBalanceMinor,
       autoDetectSalary: autoDetectSalary,
       effectiveFrom: base,
+      detection: detectionSettings,
     );
     final historyId = 'plan-$cardId-${base.toUtc().millisecondsSinceEpoch}';
     await _records.put(_historyKind, plan.toJson(historyId));
@@ -116,7 +124,7 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
         : _nextCycleStart(start, plan.cycleStartDay);
     final transactions = await _transactions.getTransactionsByRange(
       userId: userId,
-      startDateTime: start,
+      startDateTime: plan?.paymentWindowStart(start) ?? start,
       endDateTime: end.subtract(const Duration(microseconds: 1)),
       syncWithRemote: false,
       limit: 10000,
@@ -124,14 +132,31 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
     final linked = plan?.autoDetectSalary == true
         ? await _messages.linkedMessages(userId)
         : const [];
-    final salaryTransactionIds = {
+    final messageBodies = <String, String>{
       for (final message in linked)
-        if (message.transactionId != null &&
-            message.receivedAt.compareTo(start) >= 0 &&
-            message.receivedAt.compareTo(end) < 0 &&
-            isSalaryTransactionText(message.messageBody))
-          message.transactionId!,
+        if (message.transactionId != null)
+          message.transactionId!: message.messageBody,
     };
+    final candidates = plan == null
+        ? <Transaction>[]
+        : transactions
+              .where(
+                (t) => plan.matchesSalaryPayment(
+                  t,
+                  start,
+                  messageBody: messageBodies[t.id],
+                ),
+              )
+              .toList();
+    final explicit = candidates
+        .where(
+          (t) => isSalaryTransactionText(
+            '${t.merchantName ?? ''} ${t.notes ?? ''} ${t.notesAr ?? ''} ${messageBodies[t.id] ?? ''}',
+          ),
+        )
+        .toList();
+    final preferred = explicit.isEmpty ? candidates : explicit;
+    final salaryPayment = preferred.length == 1 ? preferred.single : null;
     var trackedItems = 0;
     for (
       var cursor = DateTime(start.year, start.month, 1);
@@ -161,12 +186,13 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       // card. A second account gets no income plan unless the user creates one.
       if (transaction.cardId != cardId) continue;
       if (transaction.status != TransactionStatus.confirmed) continue;
-      if (transaction.type == TransactionType.income &&
-          (salaryTransactionIds.contains(transaction.id) ||
-              isSalaryTransactionText(transaction.merchantName) ||
-              isSalaryTransactionText(transaction.notes))) {
+      if (transaction.id == salaryPayment?.id) {
         salaryMessages++;
         salaryMessageMinor += transaction.amountMinor;
+      }
+      if (transaction.transactionDate.isBefore(start) ||
+          !transaction.transactionDate.isBefore(end)) {
+        continue;
       }
       if (!isConfirmedOutgoing(transaction)) continue;
       switch (transaction.type) {
@@ -201,6 +227,7 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       salaryMessageCount: salaryMessages,
       salaryMessageMinor: salaryMessageMinor,
       trackedItemCount: trackedItems,
+      salaryCandidateCount: preferred.length,
     );
   }
 

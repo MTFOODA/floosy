@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/theme/app_design_system.dart';
+import '../../../../domain/entities/bank_directory.dart';
+import '../../../../domain/usecases/assistant_card_tools.dart';
 import '../cubit/ai_chat_cubit.dart';
 
 class AssistantActionCard extends StatelessWidget {
@@ -22,7 +24,66 @@ class AssistantActionCard extends StatelessWidget {
     final name = message.action!.name;
     final pending = message.actionStatus == ChatActionStatus.pending;
     final details = <String>[];
-    if (name == 'create_transaction') {
+    if (AssistantCardTools.names.contains(name)) {
+      String label(String ar, String en) => l.isArabic ? ar : en;
+      String money(int amount) =>
+          formatMoney(amount, symbol: l.currencySymbol('EGP'));
+      details.add(
+        '${BankCatalog.displayName(message.card?.bankName, arabic: l.isArabic)} •••• ${message.card?.last4 ?? ''}',
+      );
+      switch (name) {
+        case 'update_card_appearance':
+          details.add(
+            '${label('لونا الكارت', 'Card colors')}: ${a['color_a']} / ${a['color_b']}',
+          );
+        case 'configure_card_credit':
+          details.add(
+            a['is_credit_card'] == true
+                ? label('نوع الكارت: كريدت', 'Card type: credit')
+                : label('نوع الكارت: ديبت', 'Card type: debit'),
+          );
+          if (a['is_credit_card'] == true) {
+            details.add(
+              '${label('الحد الائتماني', 'Credit limit')}: ${money(a['credit_limit_minor'] as int)}',
+            );
+          }
+          if (a.containsKey('cash_withdrawal_enabled')) {
+            details.add(
+              '${label('السحب النقدي', 'Cash withdrawals')}: ${a['cash_withdrawal_enabled'] == true ? label('مفعّل', 'on') : label('متوقف', 'off')}',
+            );
+          }
+        case 'add_card_balance':
+          details.add(
+            '${message.card?.isCreditCard == true ? label('إضافة سداد', 'Add repayment') : label('إضافة للرصيد', 'Add to balance')}: ${money(a['amount_minor'] as int)}',
+          );
+        case 'set_card_balance':
+          details.add(
+            '${label('الرصيد الجديد', 'New balance')}: ${money(a['balance_minor'] as int)}',
+          );
+        case 'configure_salary':
+          if (a.containsKey('monthly_salary_minor')) {
+            details.add(
+              '${label('الراتب الشهري', 'Monthly salary')}: ${money(a['monthly_salary_minor'] as int)}',
+            );
+          }
+          if (a.containsKey('cycle_start_day')) {
+            details.add(
+              '${label('يوم بداية الدورة', 'Cycle start day')}: ${a['cycle_start_day']}',
+            );
+          }
+          if (a.containsKey('auto_detect_salary')) {
+            details.add(
+              '${label('اكتشاف الراتب', 'Salary detection')}: ${a['auto_detect_salary'] == true ? label('مفعّل', 'on') : label('متوقف', 'off')}',
+            );
+          }
+          details.add(
+            label(
+              'ده إعداد للراتب؛ مش إضافة حركة دخل.',
+              'This configures salary; it does not create income.',
+            ),
+          );
+      }
+    } else if (name == 'create_transaction') {
       details.add('${l['typeLabel']}: ${_type(l, a['type'] as String)}');
       details.add(
         formatMoney(a['amount_minor'] as int, symbol: l.currencySymbol('EGP')),
@@ -30,7 +91,9 @@ class AssistantActionCard extends StatelessWidget {
       details.add(
         (l.isArabic ? a['note_ar'] ?? a['note'] : a['note']) as String,
       );
-      details.add('${l['transactionDate']}: ${a['date']}');
+      details.add(
+        '${l['transactionDate']}: ${a['date']}${a['time'] == null ? '' : ' ${a['time']}'}',
+      );
       details.add(
         a['payment_source'] == 'selected'
             ? '${message.card?.bankName ?? ''} •••• ${message.card?.last4 ?? ''}'
@@ -51,7 +114,7 @@ class AssistantActionCard extends StatelessWidget {
             '',
       );
       details.add(l['aiImageReplaceNotice']);
-    } else {
+    } else if (name == 'schedule_item') {
       details.add(
         (l.isArabic
                 ? message.itemNameAr ?? message.itemName
@@ -118,12 +181,14 @@ class AssistantActionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              l[{
-                'create_transaction': 'aiReviewTransaction',
-                'create_item': 'aiReviewItem',
-                'schedule_item': 'aiReviewReminder',
-                'generate_item_image': 'aiReviewImage',
-              }[name]!],
+              l[AssistantCardTools.names.contains(name)
+                  ? 'aiReviewCardChange'
+                  : {
+                      'create_transaction': 'aiReviewTransaction',
+                      'create_item': 'aiReviewItem',
+                      'schedule_item': 'aiReviewReminder',
+                      'generate_item_image': 'aiReviewImage',
+                    }[name]!],
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -193,6 +258,7 @@ String _type(AppLocalizations l, String type) =>
         }[type] ??
         type];
 
+/// بطاقة دليل مبنية من حسابات الجهاز الفعلية، مع فصل العملات.
 class AssistantStatisticsCard extends StatelessWidget {
   final Map<String, dynamic> statistics;
   const AssistantStatisticsCard({super.key, required this.statistics});
@@ -260,5 +326,78 @@ class AssistantStatisticsCard extends StatelessWidget {
     return consumption == 0
         ? 0
         : ((merchant['amount_minor'] as int) / consumption).clamp(0.0, 1.0);
+  }
+}
+
+/// قائمة الحركات الفعلية؛ لا تعرض أرقام بطاقات أو رسائل SMS الخام.
+class AssistantRecentTransactionsCard extends StatelessWidget {
+  final List<Map<String, dynamic>> rows;
+  const AssistantRecentTransactionsCard({super.key, required this.rows});
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.s(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l['aiSuggestRecent'],
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            if (rows.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(l['noTransactions']),
+              ),
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.receipt_long_outlined,
+                      size: 19,
+                      color: FloosyDesign.primaryPurple,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (l.isArabic ? row['label_ar'] : row['label'])
+                                as String,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${_type(l, row['type'] as String)} · ${(row['date'] as String).replaceFirst('T', ' ').substring(0, 16)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.fc.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        formatMoney(
+                          row['amount_minor'] as int,
+                          symbol: l.currencySymbol(row['currency'] as String),
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

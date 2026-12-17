@@ -196,7 +196,8 @@ class EncryptedBackupService implements BackupRepository {
       if (data['format'] != 'FloosyBackup' ||
           data['version'] != 1 ||
           (data['schema'] != store.database.schemaVersion &&
-              data['schema'] != 6) ||
+              data['schema'] != 6 &&
+              data['schema'] != 7) ||
           data['tables'] is! Map ||
           DateTime.tryParse(data['created_at']?.toString() ?? '') == null) {
         throw const BackupFailure('invalid');
@@ -220,6 +221,14 @@ class EncryptedBackupService implements BackupRepository {
               throw const BackupFailure('invalid');
             }
             raw['notes_ar'] = null;
+          }
+          if ((data['schema'] == 6 || data['schema'] == 7) &&
+              table == 'transactions' &&
+              raw is Map) {
+            if (raw.containsKey('deleted_at')) {
+              throw const BackupFailure('invalid');
+            }
+            raw['deleted_at'] = null;
           }
           if (raw is! Map ||
               raw.length != columns.length ||

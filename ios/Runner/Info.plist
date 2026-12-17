@@ -6,6 +6,10 @@
     <string>Unlock Floosy securely with your biometrics.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Choose a photo for an item in Floosy.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dictate a request to Floosy. Review the recognized text before sending.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Convert your spoken request to editable text for Floosy.</string>
     <key>FlutterDeepLinkingEnabled</key>
     <false/>
     <key>CFBundleURLTypes</key>

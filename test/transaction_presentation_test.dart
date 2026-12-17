@@ -130,4 +130,40 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'transaction options open on a long press and never a short tap',
+    (tester) async {
+      var actions = 0;
+      await tester.pumpWidget(
+        app(
+          TransactionGroup(
+            dateStr: '14/12/2026',
+            transactions: [
+              Transaction(
+                id: 'press',
+                userId: 'u',
+                type: TransactionType.purchase,
+                source: TransactionSource.manual,
+                amountMinor: 1000,
+                transactionDate: DateTime(2026, 12, 14),
+                fingerprint: 'press',
+              ),
+            ],
+            isCredit: (_) => false,
+            typeIcon: (_) => Icons.shopping_bag,
+            onTransactionLongPress: (_) => actions++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TransactionCard));
+      await tester.pumpAndSettle();
+      expect(actions, 0);
+      await tester.longPress(find.byType(TransactionCard));
+      await tester.pumpAndSettle();
+      expect(actions, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -63,13 +63,23 @@ lib/
 | `SaveItem` | Save details, upload newly selected local images, and record price changes |
 | `SaveTransactionEdit` | Persist edits, learn card identity, and verify committed rows |
 | `CreateManualTransaction` | Create a manual record with an explicit ID, source, and time |
-| `DeleteTransaction` | Delete a record and recompute card transaction counts |
+| `DeleteTransaction` | Move a record to Trash, restore it, or permanently delete a trashed record, and recompute card counts |
 | `ConfigureCard` | Apply card settings while preserving balances on eligibility-only changes |
 | `UpdateProfile` | Update the name and phone while retaining existing profile preferences |
 | `LoadBudgets` | Combine budgets with actual category spending |
 | `AssistantTools` | Calculate local assistant statistics and validate confirmed item, transaction and reminder writes |
 
 Simple commands can call a domain repository contract directly from a Cubit. Multi-step scenarios and business decisions have explicit use cases. Repository implementations own atomic persistence, synchronization, and retries. `TransactionMovementReconciler` in Data rebuilds derived ledger movements after edits; the composition root only wires it into the repository.
+
+## Transaction recovery and card learning
+
+Transaction options open with a long press. The header has icon buttons for the date filter, Trash and adding a transaction. Trash is a separate account-protected route at `/transactions/trash` and shows every deleted transaction for the current account, independent of the list's display filters.
+
+Schema 8 adds nullable `transactions.deleted_at`. Moving a transaction to Trash preserves its original status, amount, card, SMS evidence, expenses, item usage and derived movements. Normal ledger queries and linked expense/movement queries exclude trashed transactions, so all balances and statistics update immediately. Restoring only clears the deletion date, reusing the original links without posting another movement. Permanent deletion is allowed from Trash only and atomically removes the transaction and its dependent expense, usage and movement rows, retaining SMS deduplication records. A pre-existing backup can still restore its own historical snapshot; there is no recovery button for permanently deleted rows. Older records deleted before this feature are not reconstructed.
+
+Encrypted backups include the Trash state and links. Schema 6 and 7 backups remain accepted with the new optional column initialized to null. Account resets include trashed transactions. A duplicate card cannot be removed while a restorable transaction references it.
+
+Selecting a card while completing an SMS transaction now enters the same learning and propagation path as typing its last four digits. The selected card ID is retained even with legacy duplicate card records. Propagation respects the issuing bank, transaction type, SMS identity, existing assignments and Trash state. Bank codes and full bank names use the same catalog identity for subsequent incoming SMS, and conflicting confirmations remain unresolved rather than selecting an arbitrary card.
 
 ## State ownership
 

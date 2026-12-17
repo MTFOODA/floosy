@@ -4,19 +4,49 @@ import '../../../../core/state/async_cubit.dart';
 import '../../../../core/state/load_state.dart';
 import '../../../../domain/entities/detected_card_model.dart';
 import '../../../../domain/repositories/detected_card_repository.dart';
+import '../../../../domain/repositories/credit_repayment_repository.dart';
+import '../../../../domain/entities/credit_repayment.dart';
 
 class CardsCubit extends AsyncCubit<List<DetectedCard>> {
   final DetectedCardRepository _repository;
   final String? Function() _userId;
   final void Function() _onChanged;
   final MoneyRepository _money;
-  CardsCubit(this._repository, this._money, this._userId, this._onChanged);
-  Future<void> configure(
-      {required String userId,
-      required DetectedCard original,
-      required CreditCardConfigResult result}) async {
-    await ConfigureCard(_repository, _money)(
-        userId: userId, original: original, result: result);
+  final CreditRepaymentRepository? repaymentRepository;
+  CardsCubit(
+    this._repository,
+    this._money,
+    this._userId,
+    this._onChanged, {
+    this.repaymentRepository,
+  });
+  Future<CreditRepaymentSettings?> repaymentSettings(
+    String user,
+    String card,
+  ) async => repaymentRepository?.settings(user, card);
+  Future<void> configure({
+    required String userId,
+    required DetectedCard original,
+    required CreditCardConfigResult result,
+  }) async {
+    if (result.repaymentSettings != null &&
+        result.repaymentSettings!.cardId != original.id) {
+      throw ArgumentError('Tracking card mismatch');
+    }
+    Future<void> apply() => ConfigureCard(_repository, _money)(
+      userId: userId,
+      original: original,
+      result: result,
+    );
+    if (repaymentRepository == null) {
+      await apply();
+    } else {
+      await repaymentRepository!.configureWithCard(
+        userId,
+        result.repaymentSettings,
+        apply,
+      );
+    }
     _onChanged();
   }
 
@@ -27,22 +57,28 @@ class CardsCubit extends AsyncCubit<List<DetectedCard>> {
       return Future.value();
     }
     return load(
-        () async => List.unmodifiable(await _repository.getCards(userId)));
+      () async => List.unmodifiable(await _repository.getCards(userId)),
+    );
   }
 
-  LoadState<bool> eyeVisible(String cardId) => state.map((cards) =>
-      cards
-          .where((card) => card.id == cardId)
-          .firstOrNull
-          ?.appearance
-          .eyeVisible ??
-      true);
+  LoadState<bool> eyeVisible(String cardId) => state.map(
+    (cards) =>
+        cards
+            .where((card) => card.id == cardId)
+            .firstOrNull
+            ?.appearance
+            .eyeVisible ??
+        true,
+  );
 
   Future<List<DetectedCard>> getCards(String userId) =>
       _repository.getCards(userId);
 
   Future<void> updateAppearance(
-      String userId, String cardId, CardAppearance appearance) async {
+    String userId,
+    String cardId,
+    CardAppearance appearance,
+  ) async {
     await _repository.updateAppearance(userId, cardId, appearance);
     await reload();
   }
@@ -70,7 +106,10 @@ class CardsCubit extends AsyncCubit<List<DetectedCard>> {
   }
 
   Future<void> setCardEyeVisible(
-      String userId, String cardId, bool visible) async {
+    String userId,
+    String cardId,
+    bool visible,
+  ) async {
     await _repository.setCardEyeVisible(userId, cardId, visible);
     await reload();
   }
@@ -79,7 +118,10 @@ class CardsCubit extends AsyncCubit<List<DetectedCard>> {
       _repository.getCardById(userId, cardId);
 
   Future<void> setCashWithdrawalEnabled(
-      String userId, String cardId, bool enabled) async {
+    String userId,
+    String cardId,
+    bool enabled,
+  ) async {
     await _repository.setCashWithdrawalEnabled(userId, cardId, enabled);
     _onChanged();
   }
@@ -94,13 +136,14 @@ class CardsCubit extends AsyncCubit<List<DetectedCard>> {
     DateTime? updatedAt,
   }) async {
     await _repository.setCreditCardConfig(
-        userId: userId,
-        cardId: cardId,
-        isCreditCard: isCreditCard,
-        creditLimitMinor: creditLimitMinor,
-        currentBalanceMinor: currentBalanceMinor,
-        cashWithdrawalEnabled: cashWithdrawalEnabled,
-        updatedAt: updatedAt);
+      userId: userId,
+      cardId: cardId,
+      isCreditCard: isCreditCard,
+      creditLimitMinor: creditLimitMinor,
+      currentBalanceMinor: currentBalanceMinor,
+      cashWithdrawalEnabled: cashWithdrawalEnabled,
+      updatedAt: updatedAt,
+    );
     _onChanged();
   }
 }

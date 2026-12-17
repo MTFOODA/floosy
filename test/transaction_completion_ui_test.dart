@@ -67,7 +67,7 @@ void main() {
             onPressed: () => showSalarySetupDialog(
               context,
               currentBalanceMinor: 0,
-              onSave: (balance, salary, day, detect) async {
+              onSave: (balance, salary, day, detect, detection) async {
                 savedBalance = balance;
                 savedSalary = salary;
               },

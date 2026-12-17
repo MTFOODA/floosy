@@ -1,5 +1,6 @@
 import '../../../../domain/usecases/save_item.dart';
 import '../../../../core/state/async_cubit.dart';
+import '../../../../core/state/load_state.dart';
 import '../../../../domain/entities/item_model.dart';
 import '../../../../domain/repositories/financial_queries_repository.dart';
 import '../../../../domain/usecases/load_items.dart';
@@ -12,8 +13,32 @@ class ItemsCubit extends AsyncCubit<ItemsSnapshot> {
   final FinancialQueriesRepository _queries;
   late final LoadItems _loadItems = LoadItems(_repository, _queries);
   ItemsCubit(this._repository, this._queries, this._userId, this._onChanged);
+
+  /// Publish the committed database result before reporting success. This also
+  /// invalidates a read that started before the write and still has stale data.
+  void applyCommittedItem(Item item) {
+    if (isClosed || _userId() != item.userId) return;
+    final previous = state.value ?? const ItemsSnapshot();
+    final all = [
+      ...previous.all.where(
+        (value) => value.userId == item.userId && value.id != item.id,
+      ),
+      item,
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    replace(
+      LoadState.data(
+        ItemsSnapshot(
+          all: List.unmodifiable(all),
+          usage: previous.usage,
+          highFrequency: previous.highFrequency,
+        ),
+      ),
+    );
+  }
+
   Future<Item> save(ItemDraft draft) async {
     final item = await SaveItem(_repository, _queries)(draft);
+    applyCommittedItem(item);
     _onChanged();
     return item;
   }
@@ -58,12 +83,14 @@ class ItemsCubit extends AsyncCubit<ItemsSnapshot> {
       icon: icon,
       imageUrl: imageUrl,
     );
+    applyCommittedItem(result);
     _onChanged();
     return result;
   }
 
   Future<Item> updateItem(Item item) async {
     final result = await _repository.updateItem(item);
+    applyCommittedItem(result);
     _onChanged();
     return result;
   }

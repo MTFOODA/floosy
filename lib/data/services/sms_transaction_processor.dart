@@ -13,6 +13,7 @@ import 'bank_sender_mapping_store.dart';
 import 'sms_parser_service.dart';
 import 'egp_exchange_service.dart';
 import 'sms_settlement_review_service.dart';
+import '../repositories/credit_repayment_repository.dart';
 import '../../core/utils/app_logger.dart';
 
 /// Orchestrates the SMS pipeline:
@@ -30,6 +31,7 @@ import '../../core/utils/app_logger.dart';
 /// relationship auditing are possible. Logging still uses only sanitized data.
 
 class SMSTransactionProcessor {
+  final LocalCreditRepaymentRepository? creditRepayments;
   final EgpExchangeService? exchangeService;
   final SmsSettlementReviewService? settlementReviews;
 
@@ -48,6 +50,7 @@ class SMSTransactionProcessor {
   final _uuid = const Uuid();
 
   SMSTransactionProcessor({
+    this.creditRepayments,
     this.exchangeService,
     this.settlementReviews,
     required this.moneyRepository,
@@ -386,11 +389,20 @@ class SMSTransactionProcessor {
     );
 
     Future<bool> persist() async {
-      final saved = await moneyRepository.recordSmsTransaction(
-        userId: userId,
-        transaction: transaction,
-        accountId: accountId,
-      );
+      Future<bool> write(Transaction value) =>
+          moneyRepository.recordSmsTransaction(
+            userId: userId,
+            transaction: value,
+            accountId: accountId,
+          );
+      final saved = creditRepayments == null
+          ? await write(transaction)
+          : await creditRepayments!.recordSms(
+              userId: userId,
+              transaction: transaction,
+              body: smsContent,
+              persist: write,
+            );
       if (saved) {
         await _completeDetection(
           localDetection,

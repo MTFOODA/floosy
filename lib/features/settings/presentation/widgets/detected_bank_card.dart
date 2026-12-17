@@ -90,11 +90,16 @@ class _DetectedBankCardState extends State<DetectedBankCard> {
     // to that old value ("enabling cash withdrawal resets My Balance" bug).
     final freshCard =
         await repo.getCardById(userId, widget.card.id) ?? widget.card;
+    final tracking = await repo.repaymentSettings(userId, freshCard.id);
+    final fundingCards = await repo.getCards(userId);
     if (!mounted) return;
 
     final result = await showDialog<CreditCardConfigResult>(
       context: context,
       builder: (_) => CreditCardConfigDialog(
+        trackingSettings: tracking,
+        fundingCards: fundingCards,
+        requestTrackingPermission: repo.repaymentRepository?.requestPermission,
         cardId: freshCard.id,
         currentConfig: CreditCardConfig(
           cardId: freshCard.id,

@@ -3,6 +3,7 @@ import '../../../domain/entities/money_model.dart';
 import '../../../domain/entities/item_model.dart';
 import '../../../domain/entities/transaction_model.dart' as models;
 import '../database/app_database.dart' as db;
+import 'transaction_visibility.dart';
 
 /// Local (Drift) storage for the money model: monthly income, bank accounts,
 /// bank-ledger movements, pocket-cash movements and item usage.
@@ -98,6 +99,7 @@ class MoneyLocalDataSource {
       ])
       ..where(
         _db.transactions.userId.equals(userId) &
+            _db.transactions.deletedAt.isNull() &
             _db.transactions.cardLast4.isNull() &
             _db.transactions.type.equals(type) &
             _db.smsMessages.bankIdentified.equals(true) &
@@ -138,6 +140,7 @@ class MoneyLocalDataSource {
       ])
       ..where(
         _db.transactions.userId.equals(userId) &
+            _db.transactions.deletedAt.isNull() &
             _db.transactions.cardId.isNull() &
             _db.transactions.cardLast4.equals(last4) &
             _db.transactions.type.equals(type) &
@@ -403,9 +406,13 @@ class MoneyLocalDataSource {
 
   /// Derived balance for an account = opening + Σ(in) − Σ(out).
   Future<int> getBankAccountBalance(String accountId) async {
-    final rows = await (_db.select(
-      _db.bankMovements,
-    )..where((t) => t.accountId.equals(accountId))).get();
+    final rows =
+        await (_db.select(_db.bankMovements)..where(
+              (t) =>
+                  t.accountId.equals(accountId) &
+                  visibleMovement(_db, t.referenceType, t.referenceId),
+            ))
+            .get();
     final account = await getBankAccount(accountId);
     var balance = account?.openingBalanceMinor ?? 0;
     for (final m in rows) {
@@ -438,7 +445,11 @@ class MoneyLocalDataSource {
   Future<List<BankAccountMovement>> getBankMovements(String userId) async {
     final rows =
         await (_db.select(_db.bankMovements)
-              ..where((t) => t.userId.equals(userId))
+              ..where(
+                (t) =>
+                    t.userId.equals(userId) &
+                    visibleMovement(_db, t.referenceType, t.referenceId),
+              )
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.movementDate,
@@ -500,9 +511,13 @@ class MoneyLocalDataSource {
   }
 
   Future<int> getCashBalance(String userId) async {
-    final rows = await (_db.select(
-      _db.cashMovements,
-    )..where((t) => t.userId.equals(userId))).get();
+    final rows =
+        await (_db.select(_db.cashMovements)..where(
+              (t) =>
+                  t.userId.equals(userId) &
+                  visibleMovement(_db, t.referenceType, t.referenceId),
+            ))
+            .get();
     var balance = 0;
     for (final m in rows) {
       balance +=
@@ -559,6 +574,7 @@ class MoneyLocalDataSource {
         usages.userId.equals(userId) &
             expenses.userId.equals(userId) &
             transactions.userId.equals(userId) &
+            transactions.deletedAt.isNull() &
             usages.quantity.isBiggerThanValue(0) &
             transactions.status.equals(
               models.TransactionStatus.confirmed.toString(),
@@ -588,7 +604,8 @@ class MoneyLocalDataSource {
   }) async {
     final query = _db.select(_db.itemUsages)
       ..where((t) {
-        var expr = t.userId.equals(userId);
+        var expr =
+            t.userId.equals(userId) & visibleExpenseLink(_db, t.expenseId);
         if (year != null && month != null) {
           final start = DateTime(year, month, 1);
           final end = DateTime(year, month + 1, 1);
@@ -627,6 +644,7 @@ class MoneyLocalDataSource {
         await (_db.select(_db.transactions)..where(
               (t) =>
                   t.userId.equals(userId) &
+                  t.deletedAt.isNull() &
                   t.status.equals('TransactionStatus.confirmed') &
                   t.transactionDate.isBiggerOrEqualValue(start) &
                   t.transactionDate.isSmallerThanValue(end),
@@ -682,6 +700,7 @@ class MoneyLocalDataSource {
                     : t.cardId.equals(cardId);
               }
               return t.userId.equals(userId) &
+                  t.deletedAt.isNull() &
                   ownership &
                   t.status.equals('TransactionStatus.confirmed') &
                   t.transactionDate.isBiggerOrEqualValue(start) &
@@ -710,6 +729,7 @@ class MoneyLocalDataSource {
         await (_db.select(_db.transactions)..where(
               (t) =>
                   t.userId.equals(userId) &
+                  t.deletedAt.isNull() &
                   (cardId == null
                       ? t.cardLast4.equals(cardLast4)
                       : t.cardId.equals(cardId)) &
@@ -773,16 +793,24 @@ class MoneyLocalDataSource {
   Future<List<BankAccountMovement>> getMovementsForAccount(
     String accountId,
   ) async {
-    final rows = await (_db.select(
-      _db.bankMovements,
-    )..where((t) => t.accountId.equals(accountId))).get();
+    final rows =
+        await (_db.select(_db.bankMovements)..where(
+              (t) =>
+                  t.accountId.equals(accountId) &
+                  visibleMovement(_db, t.referenceType, t.referenceId),
+            ))
+            .get();
     return rows.map(_mapBankMovement).toList();
   }
 
   Future<List<CashMovement>> getCashMovements(String walletId) async {
-    final rows = await (_db.select(
-      _db.cashMovements,
-    )..where((t) => t.walletId.equals(walletId))).get();
+    final rows =
+        await (_db.select(_db.cashMovements)..where(
+              (t) =>
+                  t.walletId.equals(walletId) &
+                  visibleMovement(_db, t.referenceType, t.referenceId),
+            ))
+            .get();
     return rows.map(_mapCashMovement).toList();
   }
 

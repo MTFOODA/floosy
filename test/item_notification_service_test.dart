@@ -203,7 +203,7 @@ void main() {
       final init =
           calls.singleWhere((c) => c.method == 'initialize').arguments as Map;
       final categories = (init['notificationCategories'] as List).cast<Map>();
-      for (final category in categories) {
+      for (final category in categories.where((c) => (c['identifier'] as String).startsWith('item_'))) {
         final actions = (category['actions'] as List).cast<Map>();
         expect(actions.map((a) => a['identifier']), ['deduct', 'add', 'skip']);
         expect(actions.every((a) => (a['options'] as List).isEmpty), isTrue);

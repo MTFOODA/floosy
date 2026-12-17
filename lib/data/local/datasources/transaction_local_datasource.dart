@@ -1,12 +1,19 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart' as db;
 import '../../../domain/entities/transaction_model.dart';
+import '../../../domain/entities/trashed_transaction.dart';
 
 class TransactionLocalDataSource {
   final db.AppDatabase _db;
   db.AppDatabase get database => _db;
 
   TransactionLocalDataSource(this._db);
+
+  /// قراءة حركة واحدة بهوية الحساب، مع استبعاد المحذوفات من الربط المالي.
+  Future<Transaction?> getTransactionById(String userId, String id) async {
+    final row = await (_db.select(_db.transactions)..where((t) => t.userId.equals(userId) & t.id.equals(id) & t.deletedAt.isNull())).getSingleOrNull();
+    return row == null ? null : _mapRowToTransaction(row);
+  }
 
   Future<void> insertTransaction(Transaction transaction) async {
     await _db
@@ -38,10 +45,19 @@ class TransactionLocalDataSource {
         );
   }
 
-  Future<List<Transaction>> getTransactionsByUserId(String userId) async {
+  Future<List<Transaction>> getTransactionsByUserId(
+    String userId, {
+    bool includeTrashed = false,
+  }) async {
     final rows =
         await (_db.select(_db.transactions)
-              ..where((t) => t.userId.equals(userId))
+              ..where(
+                (t) =>
+                    t.userId.equals(userId) &
+                    (includeTrashed
+                        ? const Constant(true)
+                        : t.deletedAt.isNull()),
+              )
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.transactionDate,
@@ -51,6 +67,20 @@ class TransactionLocalDataSource {
             .get();
 
     return rows.map((row) => _mapRowToTransaction(row)).toList();
+  }
+
+  Future<List<TrashedTransaction>> getTrashedTransactions(String userId) async {
+    final rows =
+        await (_db.select(_db.transactions)
+              ..where((t) => t.userId.equals(userId) & t.deletedAt.isNotNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.deletedAt)]))
+            .get();
+    return rows
+        .map(
+          (row) =>
+              TrashedTransaction(_mapRowToTransaction(row), row.deletedAt!),
+        )
+        .toList();
   }
 
   Future<Transaction?> getTransactionByFingerprint(
@@ -148,6 +178,7 @@ class TransactionLocalDataSource {
         await (_db.select(_db.transactions)..where(
               (t) =>
                   t.userId.equals(userId) &
+                  t.deletedAt.isNull() &
                   t.cardId.equals(cardId) &
                   t.status.equals(TransactionStatus.confirmed.toString()) &
                   t.transactionDate.isBiggerOrEqualValue(startDate) &
@@ -177,6 +208,7 @@ class TransactionLocalDataSource {
         await (_db.select(_db.transactions)..where(
               (t) =>
                   t.userId.equals(userId) &
+                  t.deletedAt.isNull() &
                   t.cardId.equals(cardId) &
                   t.status.equals(TransactionStatus.confirmed.toString()) &
                   t.transactionDate.isBiggerOrEqualValue(startDate) &
@@ -201,6 +233,7 @@ class TransactionLocalDataSource {
               ..where(
                 (t) =>
                     t.userId.equals(userId) &
+                    t.deletedAt.isNull() &
                     t.transactionDate.isBiggerOrEqualValue(startDate) &
                     t.transactionDate.isSmallerThanValue(endDate),
               )
@@ -225,7 +258,9 @@ class TransactionLocalDataSource {
     required DateTime? startDateTime,
     required DateTime? endDateTime,
   }) async {
-    Expression<bool> expr = _db.transactions.userId.equals(userId);
+    Expression<bool> expr =
+        _db.transactions.userId.equals(userId) &
+        _db.transactions.deletedAt.isNull();
     if (startDateTime != null) {
       expr =
           expr &

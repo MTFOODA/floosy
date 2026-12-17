@@ -8,15 +8,19 @@ import '../entities/card_resolution_result.dart';
 
 /// Business-facing port. Implementations own persistence and synchronization.
 abstract interface class MoneyRepository {
-  Future<List<MonthlyIncome>> getMonthlyIncomes(String userId,
-      {int? year, int? month});
+  Future<List<MonthlyIncome>> getMonthlyIncomes(
+    String userId, {
+    int? year,
+    int? month,
+  });
 
-  Future<void> addMonthlyIncome(
-      {required String userId,
-      required int year,
-      required int month,
-      String? label,
-      required int amountMinor});
+  Future<void> addMonthlyIncome({
+    required String userId,
+    required int year,
+    required int month,
+    String? label,
+    required int amountMinor,
+  });
 
   Future<bool> purchaseItemWithCash({
     required String userId,
@@ -28,11 +32,12 @@ abstract interface class MoneyRepository {
 
   Future<void> retryItemCashMovements(String userId);
 
-  Future<void> purchaseItemWithCard(
-      {required String userId,
-      required items.Item item,
-      required String cardLast4,
-      String? bankName});
+  Future<void> purchaseItemWithCard({
+    required String userId,
+    required items.Item item,
+    required String cardLast4,
+    String? bankName,
+  });
 
   Future<void> addBalanceManually({
     required String userId,
@@ -72,6 +77,7 @@ abstract interface class MoneyRepository {
     required String transactionId,
     required String? last4,
     String? bankIdentityOverride,
+    String? confirmedCardId,
   });
 
   Future<DetectedCard?> findLearnedCardIdentity({
@@ -80,12 +86,13 @@ abstract interface class MoneyRepository {
     String? bankName,
   });
 
-  Future<DetectedCard?> findLearnedSmsCard(
-      {required String userId,
-      required String? sender,
-      required String body,
-      required String? bankName,
-      required TransactionType? type});
+  Future<DetectedCard?> findLearnedSmsCard({
+    required String userId,
+    required String? sender,
+    required String body,
+    required String? bankName,
+    required TransactionType? type,
+  });
 
   Future<CardOwnershipResolution> previewCardIdentity({
     required String userId,
@@ -158,8 +165,9 @@ abstract interface class MoneyRepository {
 
   Future<MoneySummary> getMoneySummary(String userId);
 
-  Future<bool> recordSmsTransaction(
-      {required String userId,
-      required Transaction transaction,
-      String? accountId});
+  Future<bool> recordSmsTransaction({
+    required String userId,
+    required Transaction transaction,
+    String? accountId,
+  });
 }

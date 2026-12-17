@@ -17,6 +17,7 @@ import 'core/localization/app_localizations.dart';
 import 'core/services/sms_permission_service.dart';
 import 'core/widgets/auth/biometric_gate.dart';
 import 'features/items/presentation/cubit/recurring_items_cubit.dart';
+import 'features/credit/presentation/cubit/credit_repayments_cubit.dart';
 import 'app/data_preparation_cubit.dart';
 
 void main() async {
@@ -64,7 +65,8 @@ class _FloosyAppState extends State<FloosyApp> {
   late final SmsCubit _sms;
   void _openItemNotification() {
     final runtime = context.read<AppRuntime>();
-    if (runtime.recurringItems.state.action == null ||
+    if ((runtime.recurringItems.state.action == null &&
+            runtime.creditRepayments.state.action == null) ||
         runtime.lock.state.required ||
         runtime.auth.state.userId == null ||
         runtime.preparation.state.loading ||
@@ -72,7 +74,13 @@ class _FloosyAppState extends State<FloosyApp> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _router.router.go(AppRoutes.notifications);
+      if (mounted) {
+        _router.router.go(
+          runtime.creditRepayments.state.action == null
+              ? AppRoutes.notifications
+              : AppRoutes.creditRepayments,
+        );
+      }
     });
   }
 
@@ -119,6 +127,9 @@ class _FloosyAppState extends State<FloosyApp> {
 
     return MultiBlocListener(
       listeners: [
+        BlocListener<CreditRepaymentsCubit, CreditRepaymentsState>(
+          listener: (_, __) => _openItemNotification(),
+        ),
         BlocListener<RecurringItemsCubit, RecurringItemsState>(
           listener: (_, __) => _openItemNotification(),
         ),

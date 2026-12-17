@@ -295,8 +295,8 @@ class SaveTransactionEdit {
             resolution: Resolved(targetCard),
             transactionAssigned: true,
           );
-    if (targetCard == null &&
-        cardLast4 != null &&
+    if (cardLast4 != null &&
+        (targetCard == null || transaction.source == TransactionSource.sms) &&
         (transaction.cardId?.isEmpty != false ||
             rules.last4 ||
             explicitBank != null)) {
@@ -313,6 +313,7 @@ class SaveTransactionEdit {
         transactionId: transaction.id,
         last4: cardLast4,
         bankIdentityOverride: explicitBank ?? rules.bankName,
+        confirmedCardId: targetCard?.id,
       );
       final result = learned;
       {

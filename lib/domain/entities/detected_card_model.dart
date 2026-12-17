@@ -1,3 +1,5 @@
+import 'credit_repayment.dart';
+
 /// A bank card recognized from SMS transaction messages.
 ///
 /// Only the last four digits are ever stored — the full PAN is never
@@ -54,44 +56,44 @@ class DetectedCard {
     this.cashWithdrawalEnabled = false,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now();
 
   factory DetectedCard.fromJson(Map<String, dynamic> json) => DetectedCard(
-        id: json['id'] as String,
-        userId: json['user_id'] as String,
-        last4: json['last4'] as String,
-        bankName: json['bank_name'] as String?,
-        transactionCount: json['transaction_count'] as int? ?? 0,
-        appearance: CardAppearance.fromJson(
-            Map<String, dynamic>.from(json['appearance'] as Map? ?? {})),
-        isCreditCard: json['is_credit_card'] as bool? ?? false,
-        creditLimitMinor: json['credit_limit_minor'] as int? ?? 0,
-        currentBalanceMinor: json['current_balance_minor'] as int? ?? 0,
-        cashWithdrawalEnabled:
-            json['cash_withdrawal_enabled'] as bool? ?? false,
-        createdAt: json['created_at'] != null
-            ? DateTime.parse(json['created_at'] as String)
-            : null,
-        updatedAt: json['updated_at'] != null
-            ? DateTime.parse(json['updated_at'] as String)
-            : null,
-      );
+    id: json['id'] as String,
+    userId: json['user_id'] as String,
+    last4: json['last4'] as String,
+    bankName: json['bank_name'] as String?,
+    transactionCount: json['transaction_count'] as int? ?? 0,
+    appearance: CardAppearance.fromJson(
+      Map<String, dynamic>.from(json['appearance'] as Map? ?? {}),
+    ),
+    isCreditCard: json['is_credit_card'] as bool? ?? false,
+    creditLimitMinor: json['credit_limit_minor'] as int? ?? 0,
+    currentBalanceMinor: json['current_balance_minor'] as int? ?? 0,
+    cashWithdrawalEnabled: json['cash_withdrawal_enabled'] as bool? ?? false,
+    createdAt: json['created_at'] != null
+        ? DateTime.parse(json['created_at'] as String)
+        : null,
+    updatedAt: json['updated_at'] != null
+        ? DateTime.parse(json['updated_at'] as String)
+        : null,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'user_id': userId,
-        'last4': last4,
-        'bank_name': bankName,
-        'transaction_count': transactionCount,
-        'appearance': appearance.toJson(),
-        'is_credit_card': isCreditCard,
-        'credit_limit_minor': creditLimitMinor,
-        'current_balance_minor': currentBalanceMinor,
-        'cash_withdrawal_enabled': cashWithdrawalEnabled,
-        'created_at': createdAt.toIso8601String(),
-        'updated_at': updatedAt.toIso8601String(),
-      };
+    'id': id,
+    'user_id': userId,
+    'last4': last4,
+    'bank_name': bankName,
+    'transaction_count': transactionCount,
+    'appearance': appearance.toJson(),
+    'is_credit_card': isCreditCard,
+    'credit_limit_minor': creditLimitMinor,
+    'current_balance_minor': currentBalanceMinor,
+    'cash_withdrawal_enabled': cashWithdrawalEnabled,
+    'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
+  };
 
   DetectedCard copyWith({
     String? id,
@@ -106,22 +108,20 @@ class DetectedCard {
     bool? cashWithdrawalEnabled,
     DateTime? createdAt,
     DateTime? updatedAt,
-  }) =>
-      DetectedCard(
-        id: id ?? this.id,
-        userId: userId ?? this.userId,
-        last4: last4 ?? this.last4,
-        bankName: bankName ?? this.bankName,
-        transactionCount: transactionCount ?? this.transactionCount,
-        appearance: appearance ?? this.appearance,
-        isCreditCard: isCreditCard ?? this.isCreditCard,
-        creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
-        currentBalanceMinor: currentBalanceMinor ?? this.currentBalanceMinor,
-        cashWithdrawalEnabled:
-            cashWithdrawalEnabled ?? this.cashWithdrawalEnabled,
-        createdAt: createdAt ?? this.createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  }) => DetectedCard(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    last4: last4 ?? this.last4,
+    bankName: bankName ?? this.bankName,
+    transactionCount: transactionCount ?? this.transactionCount,
+    appearance: appearance ?? this.appearance,
+    isCreditCard: isCreditCard ?? this.isCreditCard,
+    creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
+    currentBalanceMinor: currentBalanceMinor ?? this.currentBalanceMinor,
+    cashWithdrawalEnabled: cashWithdrawalEnabled ?? this.cashWithdrawalEnabled,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
 }
 
 /// Configuration for a credit card.
@@ -150,26 +150,26 @@ class CreditCardConfig {
     int? currentBalanceMinor,
     bool? cashWithdrawalEnabled,
     DateTime? updatedAt,
-  }) =>
-      CreditCardConfig(
-        cardId: cardId ?? this.cardId,
-        isCreditCard: isCreditCard ?? this.isCreditCard,
-        creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
-        currentBalanceMinor: currentBalanceMinor ?? this.currentBalanceMinor,
-        cashWithdrawalEnabled:
-            cashWithdrawalEnabled ?? this.cashWithdrawalEnabled,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  }) => CreditCardConfig(
+    cardId: cardId ?? this.cardId,
+    isCreditCard: isCreditCard ?? this.isCreditCard,
+    creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
+    currentBalanceMinor: currentBalanceMinor ?? this.currentBalanceMinor,
+    cashWithdrawalEnabled: cashWithdrawalEnabled ?? this.cashWithdrawalEnabled,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
 }
 
 /// Result from the credit card configuration dialog.
 class CreditCardConfigResult {
+  final CreditRepaymentSettings? repaymentSettings;
   final bool isCreditCard;
   final int creditLimitMinor;
   final int currentBalanceMinor;
   final bool cashWithdrawalEnabled;
 
   const CreditCardConfigResult({
+    this.repaymentSettings,
     required this.isCreditCard,
     required this.creditLimitMinor,
     required this.currentBalanceMinor,
@@ -228,29 +228,28 @@ class CardAppearance {
   });
 
   factory CardAppearance.fromJson(Map<String, dynamic> json) => CardAppearance(
-        presetIndex: json['preset_index'] as int? ?? 0,
-        colorA: json['color_a'] as int?,
-        colorB: json['color_b'] as int?,
-        eyeVisible: json['eye_visible'] as bool? ?? true,
-      );
+    presetIndex: json['preset_index'] as int? ?? 0,
+    colorA: json['color_a'] as int?,
+    colorB: json['color_b'] as int?,
+    eyeVisible: json['eye_visible'] as bool? ?? true,
+  );
 
   Map<String, dynamic> toJson() => {
-        'preset_index': presetIndex,
-        'color_a': colorA,
-        'color_b': colorB,
-        'eye_visible': eyeVisible,
-      };
+    'preset_index': presetIndex,
+    'color_a': colorA,
+    'color_b': colorB,
+    'eye_visible': eyeVisible,
+  };
 
   CardAppearance copyWith({
     int? presetIndex,
     int? colorA,
     int? colorB,
     bool? eyeVisible,
-  }) =>
-      CardAppearance(
-        presetIndex: presetIndex ?? this.presetIndex,
-        colorA: colorA ?? this.colorA,
-        colorB: colorB ?? this.colorB,
-        eyeVisible: eyeVisible ?? this.eyeVisible,
-      );
+  }) => CardAppearance(
+    presetIndex: presetIndex ?? this.presetIndex,
+    colorA: colorA ?? this.colorA,
+    colorB: colorB ?? this.colorB,
+    eyeVisible: eyeVisible ?? this.eyeVisible,
+  );
 }

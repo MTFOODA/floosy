@@ -6,11 +6,16 @@ import '../../domain/entities/assistant_reply.dart';
 import '../../domain/repositories/financial_assistant_repository.dart';
 import '../../domain/repositories/assistant_image_repository.dart';
 import '../../domain/entities/generated_item_image.dart';
+import '../../domain/entities/assistant_voice_clip.dart';
+import '../../domain/repositories/assistant_audio_repository.dart';
 
 /// A separate, explicitly enabled path. The general financial network boundary
 /// remains closed. Provider secrets never enter the Flutter application.
 class HostedFinancialAssistant
-    implements FinancialAssistantRepository, AssistantImageGenerator {
+    implements
+        FinancialAssistantRepository,
+        AssistantImageGenerator,
+        AssistantAudioRepository {
   final http.Client client;
   final Uri endpoint;
   final String publishableKey;
@@ -53,6 +58,61 @@ class HostedFinancialAssistant
             ? AssistantFailure.imageUnavailable
             : AssistantFailure.providerBusy,
     };
+  }
+
+  /// يرسل الصوت المختار فقط، مع التحقق من الجلسة بعد التفريغ أيضًا.
+  @override
+  Future<String> transcribe(
+    AssistantVoiceClip clip, {
+    required bool arabic,
+  }) async {
+    if (clip.bytes.length > 3000000 ||
+        clip.duration > const Duration(seconds: 90)) {
+      throw const FormatException('Voice note too large');
+    }
+    final token = accessToken();
+    if (token == null) {
+      throw const AssistantException(AssistantFailure.signedOut);
+    }
+    try {
+      final response = await client
+          .post(
+            endpoint,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'apikey': publishableKey,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'mode': 'transcribe',
+              'audio': base64Encode(clip.bytes),
+              'language': arabic ? 'ar' : 'en',
+            }),
+          )
+          .timeout(const Duration(seconds: 65));
+      if (!_sameSession(token) ||
+          response.statusCode == 401 ||
+          response.statusCode == 403) {
+        throw const AssistantException(AssistantFailure.signedOut);
+      }
+      if (response.statusCode == 429) {
+        throw const AssistantException(AssistantFailure.rateLimited);
+      }
+      if (response.statusCode != 200) {
+        throw AssistantException(_failure(response));
+      }
+      final text = (jsonDecode(response.body) as Map)['text'];
+      if (text is! String || text.trim().isEmpty || text.length > 2000) {
+        throw const FormatException('Invalid transcript');
+      }
+      return text.trim();
+    } on AssistantException {
+      rethrow;
+    } on TimeoutException {
+      throw const AssistantException(AssistantFailure.timedOut);
+    } catch (_) {
+      throw const AssistantException(AssistantFailure.unavailable);
+    }
   }
 
   // A refresh rotates the access token without changing the signed-in session.

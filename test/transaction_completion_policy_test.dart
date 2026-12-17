@@ -172,6 +172,175 @@ void main() {
   );
 
   test(
+    'selecting a card learns and propagates exactly like typing last four',
+    () async {
+      final first = await deps.detectedCardRepository.upsertCard(
+        userId: 'u',
+        last4: '5678',
+        bankName: 'CIB',
+      );
+      final selected = first.copyWith(
+        id: 'explicit-duplicate',
+        createdAt: first.createdAt.add(const Duration(minutes: 1)),
+      );
+      await deps.detectedCardLocalDataSource.saveCards('u', [first, selected]);
+      final missing = Transaction(
+        id: 'source',
+        userId: 'u',
+        type: TransactionType.purchase,
+        source: TransactionSource.sms,
+        amountMinor: 1200,
+        currency: 'EGP',
+        transactionDate: DateTime(2026, 12, 14),
+        fingerprint: 'source',
+      );
+      Future<void> insert(
+        Transaction row, {
+        String bank = 'CIB',
+        String sender = 'CIB',
+        String? body,
+      }) async {
+        await deps.transactionRepository.insertLocally(row);
+        await deps.smsMessageLocalDataSource.upsert(
+          SMSMessage(
+            id: 'sms-${row.id}',
+            userId: row.userId,
+            messageHash: 'hash-${row.id}',
+            sender: sender,
+            messageBody: body ?? 'Purchase EGP 12 at TEST SHOP',
+            receivedAt: row.transactionDate,
+            transactionId: row.id,
+            detectedBankName: bank,
+            bankIdentified: true,
+            typeIdentified: true,
+            amountIdentified: true,
+            currencyIdentified: true,
+          ),
+        );
+      }
+
+      await insert(missing);
+      await insert(missing.copyWith(id: 'sibling', fingerprint: 'sibling'));
+      await insert(
+        missing.copyWith(
+          id: 'linked-elsewhere',
+          fingerprint: 'linked-elsewhere',
+          cardId: first.id,
+        ),
+        sender: 'CIB-OTHER',
+      );
+      await insert(
+        missing.copyWith(id: 'other-bank', fingerprint: 'other-bank'),
+        bank: 'NBE',
+        sender: 'NBE',
+      );
+      await insert(
+        missing.copyWith(
+          id: 'other-type',
+          fingerprint: 'other-type',
+          type: TransactionType.atm_withdrawal,
+        ),
+      );
+      await insert(
+        missing.copyWith(id: 'other-channel', fingerprint: 'other-channel'),
+        sender: 'CIB-OTHER',
+      );
+      await insert(
+        missing.copyWith(
+          id: 'other-number',
+          fingerprint: 'other-number',
+          cardLast4: '9999',
+        ),
+      );
+      await insert(missing.copyWith(id: 'trashed', fingerprint: 'trashed'));
+      await deps.transactionRepository.moveToTrash('u', 'trashed');
+      final policy = await editor.policy(missing);
+      expect(policy.cardOptions.map((c) => c.id), contains(selected.id));
+      final result = await editor.save(
+        draft(missing, selectedCardId: selected.id),
+      );
+      expect(result!.resolution.cardId, selected.id);
+      expect(result.propagatedTransactionIds, ['sibling']);
+      final rows = {
+        for (final t in await deps.transactionRepository.getTransactions(
+          userId: 'u',
+        ))
+          t.id: t,
+      };
+      expect(rows['source']!.cardId, selected.id);
+      expect(rows['sibling']!.cardId, selected.id);
+      expect(rows['sibling']!.cardLast4, '5678');
+      expect(rows['other-bank']!.cardId, isNull);
+      expect(rows['other-type']!.cardId, isNull);
+      expect(rows['other-channel']!.cardId, isNull);
+      expect(rows['other-number']!.cardLast4, '9999');
+      expect(rows['linked-elsewhere']!.cardId, first.id);
+      expect(
+        (await deps.transactionRepository.getTrashedTransactions(
+          'u',
+        )).single.transaction.cardLast4,
+        isNull,
+      );
+      final future = await deps.moneyRepository.findLearnedSmsCard(
+        userId: 'u',
+        sender: 'CIB',
+        body: 'Purchase EGP 95 at ANOTHER SHOP',
+        bankName: 'CIB',
+        type: TransactionType.purchase,
+      );
+      expect(future!.id, selected.id);
+      expect(
+        await deps.smsTransactionProcessor.process(
+          userId: 'u',
+          sender: 'CIB',
+          smsContent: 'Purchase EGP 95 at ANOTHER SHOP',
+          receivedAt: DateTime(2026, 12, 14),
+        ),
+        true,
+      );
+      final next = (await deps.transactionRepository.getTransactions(
+        userId: 'u',
+      )).singleWhere((t) => t.amountMinor == 9500);
+      expect(next.cardId, selected.id);
+      expect(next.cardLast4, selected.last4);
+      expect(
+        await deps.moneyRepository.findLearnedSmsCard(
+          userId: 'u',
+          sender: 'NBE',
+          body: 'Purchase EGP 95 at ANOTHER SHOP',
+          bankName: 'NBE',
+          type: TransactionType.purchase,
+        ),
+        isNull,
+      );
+      final siblingDetection = await deps.appDatabase
+          .customSelect(
+            "SELECT detected_card_last4 FROM sms_messages WHERE transaction_id='sibling'",
+          )
+          .getSingle();
+      expect(siblingDetection.read<String>('detected_card_last4'), '5678');
+      expect(rows['source']!.amountMinor + rows['sibling']!.amountMinor, 2400);
+      await insert(
+        missing.copyWith(
+          id: 'conflicting-confirmation',
+          fingerprint: 'conflicting-confirmation',
+          cardId: first.id,
+        ),
+      );
+      expect(
+        await deps.moneyRepository.findLearnedSmsCard(
+          userId: 'u',
+          sender: 'CIB',
+          body: 'Purchase EGP 95 at ANOTHER SHOP',
+          bankName: 'CIB',
+          type: TransactionType.purchase,
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
     'legacy duplicate can be corrected without applying the purchase twice',
     () async {
       final card = await deps.detectedCardRepository.upsertCard(

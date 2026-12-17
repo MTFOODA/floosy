@@ -1,3 +1,5 @@
+import 'item_model.dart';
+
 /// The model proposes operations. Only the app can validate and execute them.
 class AssistantReply {
   final String text;
@@ -25,10 +27,16 @@ class AssistantOperation {
   final Map<String, dynamic> arguments;
   static const names = {
     'statistics',
+    'recent_transactions',
     'create_transaction',
     'create_item',
     'schedule_item',
     'generate_item_image',
+    'update_card_appearance',
+    'configure_card_credit',
+    'add_card_balance',
+    'set_card_balance',
+    'configure_salary',
   };
   AssistantOperation(this.name, Map<String, dynamic> arguments)
     : arguments = Map.unmodifiable(arguments) {
@@ -40,6 +48,23 @@ class AssistantOperation {
         Map<String, dynamic>.from(json['arguments'] as Map),
       );
   Map<String, dynamic> toJson() => {'name': name, 'arguments': arguments};
+}
+
+class AssistantClarification implements Exception {
+  final String arabic, english;
+  const AssistantClarification(this.arabic, this.english);
+  String message(bool ar) => ar ? arabic : english;
+}
+
+class AssistantExecutionReceipt {
+  final String arabic, english;
+  final Item? committedItem;
+  const AssistantExecutionReceipt(
+    this.arabic,
+    this.english, {
+    this.committedItem,
+  });
+  String message(bool ar) => ar ? arabic : english;
 }
 
 enum AssistantFailure {

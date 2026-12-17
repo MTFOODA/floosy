@@ -17,7 +17,7 @@ class AIMessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (isUser) const SizedBox(width: 36),
           if (!isUser) ...[
@@ -33,8 +33,8 @@ class AIMessageBubble extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: isUser
-                      ? FloosyDesign.primaryPurple
-                      : context.fc.chatBubbleUser,
+                      ? FloosyDesign.primaryPurple.withValues(alpha: .16)
+                      : Colors.transparent,
                   borderRadius: BorderRadiusDirectional.only(
                     topStart: const Radius.circular(18),
                     topEnd: const Radius.circular(18),
@@ -42,8 +42,12 @@ class AIMessageBubble extends StatelessWidget {
                     bottomEnd: Radius.circular(isUser ? 4 : 18),
                   ),
                   border: isUser
-                      ? null
-                      : Border.all(color: context.fc.borderSubtle),
+                      ? Border.all(
+                          color: FloosyDesign.primaryPurple.withValues(
+                            alpha: .14,
+                          ),
+                        )
+                      : null,
                 ),
                 child: Directionality(
                   textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
@@ -56,7 +60,21 @@ class AIMessageBubble extends StatelessWidget {
                             color: context.fc.textPrimary,
                           ),
                         )
-                      : AssistantReadableText(text: text),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              AppLocalizations.s(context)['aiAssistantName'],
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: context.fc.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            AssistantReadableText(text: text),
+                          ],
+                        ),
                 ),
               ),
             ),

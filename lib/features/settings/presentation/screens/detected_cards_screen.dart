@@ -224,7 +224,7 @@ class DetectedCardsScreen extends StatelessWidget {
         context,
         currentBalanceMinor: currentBalance,
         existing: existing,
-        onSave: (balance, amount, day, detect) async {
+        onSave: (balance, amount, day, detect, detection) async {
           final fresh = await cards.getCardById(card.userId, card.id);
           if (fresh == null || fresh.isCreditCard) {
             throw StateError('The debit card is no longer available');
@@ -244,6 +244,7 @@ class DetectedCardsScreen extends StatelessWidget {
               cycleStartDay: day,
               startingBalanceMinor: balance,
               autoDetectSalary: detect,
+              detection: detection,
             );
           }
         },

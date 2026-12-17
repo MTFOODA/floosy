@@ -111,7 +111,7 @@ void main() {
       GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/ai');
       await tester.pumpAndSettle();
       final chat = runtime.chat;
-      chat.enable();
+      await chat.enable();
       Future<void> setLanguage(String code) async {
         await runtime.locale.setLocale(Locale(code));
         // Wait for the real platform asset bundle to load the new ARB file.

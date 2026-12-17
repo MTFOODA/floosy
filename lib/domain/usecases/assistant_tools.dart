@@ -12,7 +12,8 @@ import '../repositories/salary_plan_repository.dart';
 import '../repositories/detected_card_repository.dart';
 import '../repositories/assistant_image_repository.dart';
 import '../entities/generated_item_image.dart';
-import 'save_item.dart';
+import '../entities/bank_directory.dart';
+import 'assistant_card_tools.dart';
 
 DateTime assistantDate(dynamic value) {
   if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
@@ -27,6 +28,30 @@ DateTime assistantDate(dynamic value) {
 
 String assistantDay(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+DateTime assistantTransactionDateTime(Map<String, dynamic> arguments) {
+  final day = assistantDate(arguments['date']);
+  final clock = arguments['time'];
+  if (clock is! String ||
+      !RegExp(r'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$').hasMatch(clock)) {
+    throw const AssistantClarification(
+      'الحركة كانت الساعة كام؟ حدّد صباحًا ولا مساءً، أو اكتب الوقت بنظام 24 ساعة زي 15:30.',
+      'What time did the transaction happen? Specify AM/PM or a 24-hour time such as 15:30.',
+    );
+  }
+  final hour = int.parse(clock.substring(0, 2));
+  final minute = int.parse(clock.substring(3, 5));
+  final value = DateTime(day.year, day.month, day.day, hour, minute);
+  if (value.hour != hour ||
+      value.minute != minute ||
+      assistantDay(value) != assistantDay(day)) {
+    throw const AssistantClarification(
+      'الوقت ده مش صالح في التاريخ المحدد على جهازك. راجع تاريخ ووقت الحركة.',
+      'That local time is not valid on the selected date. Check the transaction date and time.',
+    );
+  }
+  return value;
+}
 
 /// Statistics use every confirmed local record in the requested period.
 /// Withdrawals are shown separately, never added to consumption spending.
@@ -121,6 +146,13 @@ Map<String, dynamic> assistantStatistics(
 }
 
 class AssistantTools {
+  late final cardTools = AssistantCardTools(
+    cards,
+    money,
+    salary,
+    transactions,
+    currentUser,
+  );
   final TransactionRepository transactions;
   final ItemRepository items;
   final MoneyRepository money;
@@ -209,9 +241,13 @@ class AssistantTools {
     _owner(user);
     return {
       'today': assistantDay(now),
+      'now_local': now.toIso8601String(),
+      'transaction_time_required': true,
       'money_unit': 'minor units; EGP 100 = 1 pound',
       'selected_card_available': card != null,
       'reminders_available': recurring != null,
+      'card_tools_available': true,
+      'recent_transactions_available': true,
       'balances_egp_minor': !onlyEgp
           ? null
           : {
@@ -266,6 +302,20 @@ class AssistantTools {
     };
   }
 
+  /// آخر عشر حركات مؤكدة من المخزن المحلي؛ لا نرسل رسائل البنك أو أرقام البطاقات.
+  Future<List<Map<String, dynamic>>> recentTransactions(String user) async {
+    final rows = await transactions.getTransactions(userId: user, syncWithRemote: false, limit: 1000000);
+    _owner(user);
+    final confirmed = rows.where((row) => row.userId == user && row.status == TransactionStatus.confirmed).toList()
+      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+    return confirmed.take(10).map((row) => <String, dynamic>{
+      'date': row.transactionDate.toLocal().toIso8601String(),
+      'type': row.type.name, 'amount_minor': row.amountMinor, 'currency': row.currency,
+      'label': row.displayDescription(arabic: false) ?? row.notes ?? '',
+      'label_ar': row.displayDescription(arabic: true) ?? row.notesAr ?? row.notes ?? '',
+    }).toList();
+  }
+
   /// Reject malformed/unsupported writes before presenting a confirmation.
   Future<void> validate(
     String user,
@@ -273,6 +323,10 @@ class AssistantTools {
     DetectedCard? card,
   ) async {
     _owner(user);
+    if (AssistantCardTools.names.contains(op.name)) {
+      await cardTools.validate(user, op);
+      return;
+    }
     final a = op.arguments;
     final allowed = switch (op.name) {
       'create_transaction' => {
@@ -281,7 +335,10 @@ class AssistantTools {
         'note',
         'note_ar',
         'date',
+        'time',
         'payment_source',
+        'bank_name',
+        'card_last4',
       },
       'create_item' => {'name', 'name_ar', 'price_minor', 'image_prompt'},
       'generate_item_image' => {'item_id', 'image_prompt'},
@@ -293,11 +350,22 @@ class AssistantTools {
         'repeat',
         'weekdays',
         'pay_with_cash',
+        'bank_name',
+        'card_last4',
       },
       _ => <String>{},
     };
     if (a.keys.any((key) => !allowed.contains(key))) {
       throw const FormatException('Unsupported action fields');
+    }
+    if (a.containsKey('bank_name') || a.containsKey('card_last4')) {
+      final resolved = await cardTools.resolve(user, a);
+      if (card?.id != resolved.id || !AssistantCardTools.needsIdentity(op)) {
+        throw const AssistantClarification(
+          'الكارت المحدد اتغيّر. حدّد البنك وآخر 4 أرقام من جديد.',
+          'The target card changed. Specify its bank and last four digits again.',
+        );
+      }
     }
     if ((a['payment_source'] == 'selected' || op.name == 'schedule_item') &&
         (card == null || await cards.getCardById(user, card.id) == null)) {
@@ -332,12 +400,18 @@ class AssistantTools {
           'transfer_out',
           'atm_withdrawal',
         }.contains(a['type'])) {
-          throw const FormatException('Invalid transaction type');
+          throw const AssistantClarification(
+            'نوع الحركة إيه: شراء بالكارت، مصروف كاش، دخل، تحويل، ولا سحب من الصراف؟',
+            'What type of transaction is this: card purchase, cash expense, income, transfer, or ATM withdrawal?',
+          );
         }
-        assistantDate(a['date']);
+        assistantTransactionDateTime(a);
         if (a['payment_source'] != 'selected' &&
             a['payment_source'] != 'none') {
-          throw const FormatException('Invalid payment source');
+          throw const AssistantClarification(
+            'الحركة كاش ولا على كارت؟ لو كارت، حدّد البنك وآخر 4 أرقام.',
+            'Is this cash or a card transaction? For a card, specify the bank and its last four digits.',
+          );
         }
         if (a['payment_source'] == 'selected' &&
             (card == null || card.userId != user)) {
@@ -407,15 +481,29 @@ class AssistantTools {
     _owner(user);
   }
 
-  Future<void> execute(
+  Future<AssistantExecutionReceipt?> execute(
     String user,
     AssistantOperation op,
     DetectedCard? card, {
     GeneratedItemImage? image,
     String? expectedImageReference,
+    String? expectedCardSnapshot,
   }) async {
     await validate(user, op, card);
+    if (AssistantCardTools.names.contains(op.name)) {
+      if (card == null || expectedCardSnapshot == null) {
+        throw StateError('Review the card change first');
+      }
+      return cardTools.execute(user, op, card, expectedCardSnapshot);
+    }
     final a = op.arguments;
+    String value(int minor, bool ar) =>
+        '${(minor / 100).toStringAsFixed(minor % 100 == 0 ? 0 : 2)} ${ar ? 'جنيه' : 'EGP'}';
+    String target(bool ar) => a['payment_source'] == 'none'
+        ? (a['type'] == 'cash_expense'
+              ? (ar ? 'الكاش' : 'cash')
+              : (ar ? 'بدون كارت' : 'no card'))
+        : '${BankCatalog.displayName(card?.bankName, arabic: ar)} •••• ${card?.last4 ?? ''}';
     switch (op.name) {
       case 'create_transaction':
         final id = const Uuid().v4();
@@ -427,7 +515,7 @@ class AssistantTools {
           source: TransactionSource.ai_assisted,
           amountMinor: a['amount_minor'] as int,
           currency: 'EGP',
-          transactionDate: assistantDate(a['date']),
+          transactionDate: assistantTransactionDateTime(a),
           notes: a['note'] as String,
           notesAr: a['note_ar'] as String?,
           cardId: selected?.id,
@@ -440,36 +528,38 @@ class AssistantTools {
           userId: user,
           transaction: transaction,
         );
+        return AssistantExecutionReceipt(
+          'سجّلت حركة: ${a['note_ar'] ?? a['note']}\n${value(a['amount_minor'] as int, true)} — ${target(true)}\nالتاريخ والوقت: ${a['date']} ${a['time']}',
+          'Recorded: ${a['note']}\n${value(a['amount_minor'] as int, false)} — ${target(false)}\nDate and time: ${a['date']} ${a['time']}',
+        );
       case 'create_item':
-        if (a.containsKey('image_prompt')) {
-          if (image == null || imageStore == null) {
-            throw StateError('Generate the image preview first');
-          }
-          await imageStore!.save(
-            userId: user,
-            image: image,
-            name: a['name'] as String,
-            nameAr: a['name_ar'] as String?,
-            priceMinor: a['price_minor'] as int,
-          );
-          return;
+        if (image == null || imageStore == null) {
+          throw StateError('Generate the item image preview first');
         }
-        await SaveItem(items, queries)(
-          ItemDraft(
-            userId: user,
-            name: a['name'] as String,
-            nameAr: a['name_ar'] as String?,
-            priceMinor: a['price_minor'] as int,
-            icon: 'shopping_bag',
-          ),
+        final saved = await imageStore!.save(
+          userId: user,
+          image: image,
+          name: a['name'] as String,
+          nameAr: a['name_ar'] as String?,
+          priceMinor: a['price_minor'] as int,
+        );
+        return AssistantExecutionReceipt(
+          'أضفت العنصر ${a['name_ar'] ?? a['name']} بسعر ${value(a['price_minor'] as int, true)} مع الصورة. لم أضف مصروفًا.',
+          'Added item ${a['name']} at ${value(a['price_minor'] as int, false)} with its image. No spending was recorded.',
+          committedItem: saved,
         );
       case 'generate_item_image':
         if (image == null) throw StateError('Generate the image preview first');
-        await imageStore!.save(
+        final saved = await imageStore!.save(
           userId: user,
           image: image,
           itemId: a['item_id'] as String,
           expectedImageReference: expectedImageReference,
+        );
+        return AssistantExecutionReceipt(
+          'حدّثت صورة العنصر ${saved.nameAr ?? saved.name}.',
+          'Updated the image for ${saved.name}.',
+          committedItem: saved,
         );
       case 'schedule_item':
         final repo = recurring!;
@@ -491,6 +581,13 @@ class AssistantTools {
           payWithCash: a['pay_with_cash'] as bool,
         );
         await repo.save(schedule);
+        final item = await items.getItem(schedule.itemId);
+        final time =
+            '${schedule.hour.toString().padLeft(2, '0')}:${schedule.minute.toString().padLeft(2, '0')}';
+        return AssistantExecutionReceipt(
+          'حفظت تذكير ${item?.nameAr ?? item?.name ?? ''} من ${a['start_date']} الساعة $time على ${BankCatalog.displayName(card.bankName, arabic: true)} •••• ${card.last4}. كل مرة هتحتاج تأكيد، ومش هيتم خصم تلقائي.',
+          'Saved a reminder for ${item?.name ?? 'the item'} from ${a['start_date']} at $time on ${BankCatalog.displayName(card.bankName, arabic: false)} •••• ${card.last4}. Each occurrence requires confirmation; no automatic deduction.',
+        );
       default:
         throw const FormatException('Not a write operation');
     }

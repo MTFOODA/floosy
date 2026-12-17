@@ -36,6 +36,7 @@ import 'package:floosy/domain/repositories/auth_repository.dart';
 import 'package:floosy/domain/repositories/sms_repository.dart';
 import 'package:floosy/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:floosy/features/transactions/presentation/screens/transactions_screen.dart';
+import 'package:floosy/features/transactions/presentation/screens/transaction_trash_screen.dart';
 import 'package:floosy/features/transactions/presentation/screens/add_transaction_screen.dart';
 import 'package:floosy/features/analytics/presentation/screens/analytics_screen.dart';
 import 'package:floosy/features/ai/presentation/screens/ai_chat_screen.dart';
@@ -93,8 +94,9 @@ class _Delegate extends LocalizationsDelegate<AppLocalizations> {
 const _screens = <String, Widget>{
   '/dashboard': DashboardScreen(),
   '/transactions': TransactionsScreen(),
+  '/transactions/trash': TransactionTrashScreen(),
   '/analytics': AnalyticsScreen(),
-  '/ai': AIChatScreen(),
+  '/ai': TickerMode(enabled: false, child: AIChatScreen()),
   '/settings': SettingsScreen(),
   '/settings/profile': ProfileScreen(),
   '/settings/detected-cards': DetectedCardsScreen(),
@@ -398,7 +400,7 @@ void main() {
           showSalarySetupDialog(
             dialogContext,
             currentBalanceMinor: 123456789,
-            onSave: (_, __, ___, ____) async {},
+            onSave: (_, __, ___, ____, _____) async {},
           );
           await tester.pumpAndSettle();
           failures.addAll(errors);

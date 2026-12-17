@@ -82,6 +82,9 @@ void main() {
       await source.appDatabase.customStatement(
         'ALTER TABLE transactions DROP COLUMN notes_ar',
       );
+      await source.appDatabase.customStatement(
+        'ALTER TABLE transactions DROP COLUMN deleted_at',
+      );
       final snapshot = await source.backup.create('u', password);
       await deps.backup.restore('u', snapshot, password);
       final restored = (await deps.transactionRepository.getTransactions(
@@ -251,6 +254,79 @@ void main() {
   );
 
   test(
+    'version 7 backup upgrades to an active transaction with no trash date',
+    () async {
+      final source = AppDependencies(
+        client: client,
+        database: _VersionSevenDatabase(NativeDatabase.memory()),
+      );
+      source.currentUserId = () => 'u';
+      addTearDown(source.close);
+      await source.prepareUser('u');
+      await source.transactionRepository.insertLocally(
+        Transaction(
+          id: 'v7',
+          userId: 'u',
+          type: TransactionType.purchase,
+          source: TransactionSource.manual,
+          amountMinor: 1200,
+          transactionDate: DateTime(2026, 12, 14),
+          fingerprint: 'v7',
+          notesAr: 'شراء',
+        ),
+      );
+      await source.appDatabase.customStatement(
+        'ALTER TABLE transactions DROP COLUMN deleted_at',
+      );
+      final snapshot = await source.backup.create('u', password);
+      await deps.backup.restore('u', snapshot, password);
+      final row = (await deps.transactionRepository.getTransactions(
+        userId: 'u',
+      )).single;
+      expect(row.id, 'v7');
+      expect(row.notesAr, 'شراء');
+      expect(
+        await deps.transactionRepository.getTrashedTransactions('u'),
+        isEmpty,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'encrypted backup retains trash state, original amounts and restoration links',
+    () async {
+      await record('trashed-cash', 3500, type: TransactionType.cash_expense);
+      await record('active', 1000);
+      await deps.transactionRepository.moveToTrash('u', 'trashed-cash');
+      final original = (await deps.transactionRepository.getTrashedTransactions(
+        'u',
+      )).single;
+      final bytes = await deps.backup.create('u', password);
+      await deps.transactionRepository.permanentlyDeleteTrashed(
+        'u',
+        'trashed-cash',
+      );
+      await deps.backup.restore('u', bytes, password);
+      expect(
+        (await deps.transactionRepository.getTransactions(
+          userId: 'u',
+        )).single.id,
+        'active',
+      );
+      final restored = (await deps.transactionRepository.getTrashedTransactions(
+        'u',
+      )).single;
+      expect(restored.deletedAt, original.deletedAt);
+      expect(restored.transaction.amountMinor, 3500);
+      expect(await deps.moneyLocalDataSource.getCashBalance('u'), 0);
+      await deps.transactionRepository.restoreFromTrash('u', 'trashed-cash');
+      expect(await deps.moneyLocalDataSource.getCashBalance('u'), -3500);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
     'wrong password, tampering and another account never change current records',
     () async {
       await record('keep', 12345);
@@ -314,4 +390,10 @@ class _VersionSixDatabase extends db.AppDatabase {
   _VersionSixDatabase(super.executor);
   @override
   int get schemaVersion => 6;
+}
+
+class _VersionSevenDatabase extends db.AppDatabase {
+  _VersionSevenDatabase(super.executor);
+  @override
+  int get schemaVersion => 7;
 }

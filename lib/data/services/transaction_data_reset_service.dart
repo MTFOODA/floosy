@@ -47,7 +47,10 @@ class TransactionDataResetService {
     logInfo('DATA_RESET_START userId=$userId');
 
     // 1. Local transactions.
-    final txns = await transactionLocal.getTransactionsByUserId(userId);
+    final txns = await transactionLocal.getTransactionsByUserId(
+      userId,
+      includeTrashed: true,
+    );
     for (final t in txns) {
       await transactionLocal.deleteTransaction(t.id);
       counts.transactions++;

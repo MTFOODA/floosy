@@ -1,3 +1,4 @@
+import '../../../../core/widgets/common/keyboard_aware_padding.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:floosy/features/transactions/presentation/state/transaction_display_filter.dart';
@@ -42,12 +43,7 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
     final df = DateFormat('dd/MM/yyyy', isArabic ? 'ar' : 'en');
     final tf = DateFormat.Hm(isArabic ? 'ar' : 'en');
 
-    return AnimatedPadding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
+    return KeyboardAwarePadding(
       child: SafeArea(
         top: false,
         child: Container(
@@ -63,21 +59,28 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.filter_list_rounded,
-                      size: 20, color: context.fc.textSecondary),
+                  Icon(
+                    Icons.filter_list_rounded,
+                    size: 20,
+                    color: context.fc.textSecondary,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(l['filterByDate'],
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: context.fc.textPrimary)),
+                    child: Text(
+                      l['filterByDate'],
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: context.fc.textPrimary,
+                      ),
+                    ),
                   ),
                   IconButton(
                     key: const Key('transaction_filter_close'),
                     tooltip: l['cancel'],
-                    onPressed:
-                        _saving ? null : () => Navigator.of(context).pop(),
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded),
                     color: context.fc.textSecondary,
                   ),
@@ -143,8 +146,9 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
                     child: _ActionButton(
                       buttonKey: const Key('transaction_filter_cancel'),
                       label: l['cancel'],
-                      onPressed:
-                          _saving ? null : () => Navigator.of(context).pop(),
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
                       foregroundColor: context.fc.textSecondary,
                       backgroundColor: Colors.transparent,
                       borderColor: context.fc.borderSubtle,
@@ -186,11 +190,25 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
         ? const TimeOfDay(hour: 0, minute: 0)
         : TimeOfDay.fromDateTime(current);
     if (isStart) {
-      setState(() => _start = DateTime(
-          picked.year, picked.month, picked.day, time.hour, time.minute));
+      setState(
+        () => _start = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          time.hour,
+          time.minute,
+        ),
+      );
     } else {
-      setState(() => _end = DateTime(
-          picked.year, picked.month, picked.day, time.hour, time.minute));
+      setState(
+        () => _end = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          time.hour,
+          time.minute,
+        ),
+      );
     }
   }
 
@@ -200,19 +218,31 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
     final initial = current == null
         ? const TimeOfDay(hour: 0, minute: 0)
         : TimeOfDay.fromDateTime(current);
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked == null || !mounted) return;
-    final base =
-        isStart ? (_start ?? DateTime.now()) : (_end ?? DateTime.now());
+    final base = isStart
+        ? (_start ?? DateTime.now())
+        : (_end ?? DateTime.now());
     if (isStart) {
-      setState(() => _start = DateTime(
-          base.year, base.month, base.day, picked.hour, picked.minute));
+      setState(
+        () => _start = DateTime(
+          base.year,
+          base.month,
+          base.day,
+          picked.hour,
+          picked.minute,
+        ),
+      );
     } else {
-      setState(() => _end = DateTime(
-          base.year, base.month, base.day, picked.hour, picked.minute));
+      setState(
+        () => _end = DateTime(
+          base.year,
+          base.month,
+          base.day,
+          picked.hour,
+          picked.minute,
+        ),
+      );
     }
   }
 
@@ -221,25 +251,29 @@ class _TransactionFilterSheetState extends State<TransactionFilterSheet> {
     if (_saving) return;
     if (_start == null || _end == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.s(context)['rangeInvalid'])));
+        SnackBar(content: Text(AppLocalizations.s(context)['rangeInvalid'])),
+      );
       return;
     }
     if (_start!.isAfter(_end!)) {
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.s(context)['rangeInvalid'])));
+        SnackBar(content: Text(AppLocalizations.s(context)['rangeInvalid'])),
+      );
       return;
     }
     setState(() => _saving = true);
     try {
       context.read<TransactionFilterCubit>().setRange(_start!, _end!);
       logInfo(
-          'TransactionsFilterApplied start=$_start end=$_end (display-only, no SMS scan)');
+        'TransactionsFilterApplied start=$_start end=$_end (display-only, no SMS scan)',
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       logError('TransactionsFilterApplyFailed', e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(AppLocalizations.s(context)['rangeInvalid'])));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.s(context)['rangeInvalid'])),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -342,28 +376,37 @@ class _Row extends StatelessWidget {
         children: [
           SizedBox(
             width: 92,
-            child: Text(label,
-                style:
-                    TextStyle(fontSize: 13, color: context.fc.textSecondary)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: context.fc.textSecondary),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: context.fc.textPrimary)),
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: context.fc.textPrimary),
+            ),
           ),
           GestureDetector(
             key: dateKey,
             onTap: onPickDate,
-            child: Icon(Icons.calendar_today_rounded,
-                size: 18, color: context.fc.textSecondary),
+            child: Icon(
+              Icons.calendar_today_rounded,
+              size: 18,
+              color: context.fc.textSecondary,
+            ),
           ),
           const SizedBox(width: 12),
           GestureDetector(
             key: timeKey,
             onTap: onPickTime,
-            child: Icon(Icons.schedule_rounded,
-                size: 18, color: context.fc.textSecondary),
+            child: Icon(
+              Icons.schedule_rounded,
+              size: 18,
+              color: context.fc.textSecondary,
+            ),
           ),
         ],
       ),

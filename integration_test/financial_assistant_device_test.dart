@@ -151,7 +151,7 @@ void main() {
       final beforeTransactions = await runtime.repositories.transactions
           .getTransactions(userId: user);
       final beforeItems = await runtime.repositories.items.getActiveItems(user);
-      runtime.chat.enable();
+      await runtime.chat.enable();
       await tester.pump();
       final language = AppLocalizations.s(
         tester.element(find.byType(AIChatScreen)),
@@ -258,7 +258,7 @@ void main() {
       scenario.greet(
         'جلسة اختبار محلية للبيانات الوهمية. توليد الردود هنا محاكى لاختبار الأدوات، والصورة مولّدة فعليًا مسبقًا.',
       );
-      scenario.enable();
+      await scenario.enable();
       unawaited(
         Navigator.of(tester.element(find.byType(AIChatScreen))).push<void>(
           MaterialPageRoute(
@@ -349,6 +349,7 @@ void main() {
         'amount_minor': 1234,
         'note': marker,
         'date': today,
+        'time': '14:35',
         'payment_source': 'none',
       });
       await send('اختبار: سجّل مصروف كاش وهمي 12.34 جنيه للقهوة النهارده');

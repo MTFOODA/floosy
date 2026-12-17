@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import '../../../domain/entities/transaction_model.dart';
 import '../database/app_database.dart' as db;
+import 'transaction_visibility.dart';
 
 /// Offline-first storage for expenses, expense items and item usage rows.
 /// Kept separate from the money ledger so repositories stay focused.
@@ -33,7 +34,11 @@ class ExpenseLocalDataSource {
   Future<List<Expense>> getExpenses(String userId) async {
     final rows =
         await (_db.select(_db.expenses)
-              ..where((t) => t.userId.equals(userId))
+              ..where(
+                (t) =>
+                    t.userId.equals(userId) &
+                    visibleTransactionLink(_db, t.transactionId),
+              )
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.expenseDate,

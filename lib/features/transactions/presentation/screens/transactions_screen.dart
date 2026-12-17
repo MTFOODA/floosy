@@ -219,39 +219,34 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               child: Text(
                                 l['transactions'],
                                 style: context.fc.pageTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 12),
                             // DISPLAY FILTER (date/time range) â€” moved out of
                             // Settings. Tapping opens a range selector that
                             // ONLY changes what is visible.
-                            GestureDetector(
-                              onTap: _openFilterSheet,
-                              child: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: filter.isActive
-                                      ? FloosyDesign.primaryPurple
-                                      : context.fc.primarySurface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: filter.isActive
-                                        ? FloosyDesign.primaryPurple
-                                        : context.fc.borderSubtle,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.filter_list_rounded,
-                                  size: 20,
-                                  color: filter.isActive
-                                      ? Colors.white
-                                      : context.fc.textSecondary,
-                                ),
-                              ),
+                            IconButton(
+                              tooltip: l['filterByDate'],
+                              onPressed: _openFilterSheet,
+                              color: filter.isActive
+                                  ? FloosyDesign.primaryPurple
+                                  : context.fc.textSecondary,
+                              icon: const Icon(Icons.filter_list_rounded),
                             ),
-                            const SizedBox(width: 10),
-                            GestureDetector(
-                              onTap: () async {
+                            IconButton(
+                              tooltip: l['transactionTrash'],
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              onPressed: () async {
+                                await context.push(AppRoutes.transactionTrash);
+                                if (mounted) _reloadForCurrentFilter();
+                              },
+                            ),
+                            IconButton.filled(
+                              tooltip: l['addTransaction'],
+                              icon: const Icon(Icons.add_rounded),
+                              onPressed: () async {
                                 logInfo(
                                   'NAV_TARGET_ROUTE '
                                   '${AppRoutes.addTransaction}',
@@ -259,35 +254,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                 await context.push(AppRoutes.addTransaction);
                                 if (mounted) _reloadForCurrentFilter();
                               },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: FloosyDesign.purpleGradient,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.add_rounded,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      l['add'],
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -550,10 +516,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     if (confirmed != true || !mounted) return;
     final userId = context.read<AuthCubit>().state.userId;
-    if (userId == null) return;
-    await context.read<TransactionCommandsCubit>().deleteTransaction(
-      transactionId: transaction.id,
-    );
+    if (userId == null || userId != transaction.userId) return;
+    try {
+      await context.read<TransactionCommandsCubit>().deleteTransaction(
+        transactionId: transaction.id,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l['saveFailed'])));
+      }
+      return;
+    }
     if (!mounted) return;
     context.read<FinanceCubit>().reload();
     context.read<CardsCubit>().reload();
@@ -755,7 +730,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             context.read<AuthCubit>().state.userId
                         ? _settlementReviews
                         : const {},
-                    onTransactionTap: _openTransactionActions,
+                    onTransactionLongPress: _openTransactionActions,
                   );
                 }, childCount: sortedKeys.length),
               ),

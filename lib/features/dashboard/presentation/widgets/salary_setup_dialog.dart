@@ -7,7 +7,13 @@ Future<void> showSalarySetupDialog(
   BuildContext context, {
   required int currentBalanceMinor,
   SalaryPlan? existing,
-  required Future<void> Function(int balance, int? salary, int day, bool detect)
+  required Future<void> Function(
+    int balance,
+    int? salary,
+    int day,
+    bool detect,
+    SalaryDetectionSettings detection,
+  )
   onSave,
 }) => showDialog<void>(
   context: context,
@@ -28,7 +34,13 @@ class _SalarySetupDialog extends StatefulWidget {
 
   final int currentBalanceMinor;
   final SalaryPlan? existing;
-  final Future<void> Function(int balance, int? salary, int day, bool detect)
+  final Future<void> Function(
+    int balance,
+    int? salary,
+    int day,
+    bool detect,
+    SalaryDetectionSettings detection,
+  )
   onSave;
 
   @override
@@ -47,6 +59,15 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
   );
   late int _day = widget.existing?.cycleStartDay ?? 1;
   late bool _detect = widget.existing?.autoDetectSalary ?? true;
+  late bool _range = widget.existing?.detection.paymentWindowEndDay != null;
+  late int _endDay = widget.existing?.detection.paymentWindowEndDay ?? 5;
+  late final _early = TextEditingController(
+    text: '${widget.existing?.detection.earlyPaymentDays ?? 3}',
+  );
+  late final _tolerance = TextEditingController(
+    text: ((widget.existing?.detection.amountToleranceMinor ?? 500) / 100)
+        .toStringAsFixed(2),
+  );
   bool _saving = false;
   bool _failed = false;
 
@@ -54,6 +75,8 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
   void dispose() {
     _salary.dispose();
     _balance.dispose();
+    _early.dispose();
+    _tolerance.dispose();
     super.dispose();
   }
 
@@ -70,6 +93,12 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
         salary,
         _day,
         _detect,
+        SalaryDetectionSettings(
+          paymentWindowEndDay: _range ? _endDay : null,
+          earlyPaymentDays:
+              int.tryParse(normalizeMoneyDigits(_early.text)) ?? 3,
+          amountToleranceMinor: parseMoneyMinor(_tolerance.text) ?? 500,
+        ),
       );
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
@@ -136,7 +165,30 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
                 ),
                 if (_salary.text.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
+                  DropdownButtonFormField<bool>(
+                    key: const ValueKey('salary-payment-mode'),
+                    isExpanded: true,
+                    initialValue: _range,
+                    decoration: InputDecoration(
+                      labelText: l['salaryPaymentPolicy'],
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: false,
+                        child: Text(l['salaryFixedDay']),
+                      ),
+                      DropdownMenuItem(
+                        value: true,
+                        child: Text(l['salaryDateRange']),
+                      ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _range = value ?? false),
+                  ),
+                  const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    key: const ValueKey('salary-start-day'),
                     initialValue: _day,
                     isExpanded: true,
                     items: [
@@ -146,8 +198,86 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
                     onChanged: _saving
                         ? null
                         : (value) => setState(() => _day = value ?? 1),
-                    decoration: InputDecoration(labelText: l['cycleStartDay']),
+                    decoration: InputDecoration(
+                      labelText:
+                          l[_range ? 'salaryWindowStart' : 'salaryPayDay'],
+                    ),
                   ),
+                  if (_range) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      key: const ValueKey('salary-end-day'),
+                      initialValue: _endDay,
+                      decoration: InputDecoration(
+                        labelText: l['salaryWindowEnd'],
+                        helperText: l['salaryCrossMonthHint'],
+                        helperMaxLines: 3,
+                      ),
+                      items: [
+                        for (var day = 1; day <= 31; day++)
+                          DropdownMenuItem(value: day, child: Text('$day')),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _endDay = value ?? 5),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const ValueKey('salary-early-days'),
+                      controller: _early,
+                      enabled: !_saving,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: l['salaryEarlyDays'],
+                        helperText: l['salaryEarlyDaysHint'],
+                        helperMaxLines: 4,
+                      ),
+                      validator: (value) {
+                        final days = int.tryParse(
+                          normalizeMoneyDigits(value ?? ''),
+                        );
+                        return days == null || days < 0 || days > 14
+                            ? l['salaryInvalidEarlyDays']
+                            : null;
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const ValueKey('salary-amount-tolerance'),
+                    controller: _tolerance,
+                    enabled: !_saving,
+                    keyboardType: keyboard,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: l['salaryAmountTolerance'],
+                      suffixText: l.currencySymbol('EGP'),
+                      helperText: l['salaryToleranceHint'],
+                      helperMaxLines: 3,
+                    ),
+                    validator: (value) =>
+                        (parseMoneyMinor(value ?? '') ?? -1) < 0
+                        ? l['invalidAmount']
+                        : null,
+                  ),
+                  if (parseMoneyMinor(_salary.text) case final int amount)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        l.t('salaryAcceptedRange', {
+                          'min': formatMoney(
+                            (amount - (parseMoneyMinor(_tolerance.text) ?? 0))
+                                .clamp(1, amount),
+                            symbol: l.currencySymbol('EGP'),
+                          ),
+                          'max': formatMoney(
+                            amount + (parseMoneyMinor(_tolerance.text) ?? 0),
+                            symbol: l.currencySymbol('EGP'),
+                          ),
+                        }),
+                      ),
+                    ),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _detect,

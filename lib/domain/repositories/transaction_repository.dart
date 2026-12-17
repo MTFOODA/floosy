@@ -1,5 +1,13 @@
 import '../entities/transaction_model.dart';
 import '../entities/transaction_edit_policy.dart';
+import '../entities/trashed_transaction.dart';
+
+abstract interface class TransactionTrashRepository {
+  Future<List<TrashedTransaction>> getTrashedTransactions(String userId);
+  Future<void> moveToTrash(String userId, String transactionId);
+  Future<void> restoreFromTrash(String userId, String transactionId);
+  Future<void> permanentlyDeleteTrashed(String userId, String transactionId);
+}
 
 abstract interface class TransactionEvidenceRepository {
   Future<TransactionEditEvidence?> editEvidence(

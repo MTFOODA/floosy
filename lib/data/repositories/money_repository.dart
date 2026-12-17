@@ -319,13 +319,11 @@ class MoneyRepository implements domain.MoneyRepository {
       throw StateError('Select an unambiguous debit card');
     }
     if (card.isCreditCard) {
-      throw StateError('A credit card balance is controlled by its Fixed Amount');
+      throw StateError(
+        'A credit card balance is controlled by its Fixed Amount',
+      );
     }
-    final current = await getCardBalance(
-      userId,
-      cardLast4,
-      bankName: bankName,
-    );
+    final current = await getCardBalance(userId, cardLast4, bankName: bankName);
     if (current.myBalanceMinor == targetBalanceMinor) return;
     final nextOpening =
         card.currentBalanceMinor + targetBalanceMinor - current.myBalanceMinor;
@@ -572,6 +570,7 @@ class MoneyRepository implements domain.MoneyRepository {
     required String transactionId,
     required String? last4,
     String? bankIdentityOverride,
+    String? confirmedCardId,
   }) async {
     if (bankIdentityOverride != null &&
         bankIdentityOverride.trim().isNotEmpty) {
@@ -586,6 +585,7 @@ class MoneyRepository implements domain.MoneyRepository {
       transactionId: transactionId,
       last4: last4,
       bankIdentityOverride: bankIdentityOverride,
+      confirmedCardId: confirmedCardId,
     );
   }
 
@@ -648,7 +648,7 @@ class MoneyRepository implements domain.MoneyRepository {
     final candidates = (await detectedCardRepository!.getCards(userId)).where(
       (c) =>
           ids.contains(c.id) &&
-          normalizeBankIdentity(c.bankName) == normalizeBankIdentity(bankName),
+          sameIssuingBank(c.bankName, bankName),
     );
     return candidates.length == 1 ? candidates.single : null;
   }

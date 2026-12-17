@@ -1,3 +1,4 @@
+import '../features/credit/presentation/screens/credit_repayments_screen.dart';
 import 'app_routes.dart';
 export 'app_routes.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../features/settings/presentation/screens/settings_screen.dart';
 import '../features/settings/presentation/screens/profile_screen.dart';
 import '../features/settings/presentation/screens/detected_cards_screen.dart';
 import '../features/transactions/presentation/screens/transactions_screen.dart';
+import '../features/transactions/presentation/screens/transaction_trash_screen.dart';
 import '../features/transactions/presentation/screens/add_transaction_screen.dart';
 import '../features/pocket_cash/presentation/screens/pocket_cash_screen.dart';
 import '../features/items/presentation/screens/items_screen.dart';
@@ -127,6 +129,7 @@ class AppRouterController {
           path: AppRoutes.detectedCards,
           builder: (context, state) => const DetectedCardsScreen(),
         ),
+        GoRoute(path: AppRoutes.creditRepayments, builder: (context, state) => const CreditRepaymentsScreen()),
         GoRoute(
           path: AppRoutes.pocketCash,
           builder: (context, state) => const PocketCashScreen(),
@@ -146,6 +149,10 @@ class AppRouterController {
         GoRoute(
           path: AppRoutes.addTransaction,
           builder: (context, state) => const AddTransactionScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.transactionTrash,
+          builder: (context, state) => const TransactionTrashScreen(),
         ),
       ],
     );

@@ -30,6 +30,7 @@ class Transactions extends Table {
   TextColumn get status => text().withDefault(const Constant('confirmed'))();
   TextColumn get notes => text().nullable()();
   TextColumn get notesAr => text().nullable()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -377,7 +378,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -411,6 +412,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.addColumn(transactions, transactions.notesAr);
+      }
+      if (from < 8) {
+        await m.addColumn(transactions, transactions.deletedAt);
       }
     },
   );

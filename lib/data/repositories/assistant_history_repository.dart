@@ -43,6 +43,14 @@ class LocalAssistantHistoryRepository implements AssistantHistoryRepository {
         _owner(userId);
         if (image != null) message['image'] = image['image'];
       }
+      if (message['voice_ref'] is String) {
+        final audio = await store.get(
+          'assistant_chat_audio',
+          message['voice_ref'] as String,
+        );
+        _owner(userId);
+        if (audio != null) message['voice'] = audio['voice'];
+      }
       messages.add(message);
     }
     final value = _header(header);
@@ -72,6 +80,18 @@ class LocalAssistantHistoryRepository implements AssistantHistoryRepository {
             }
             message['image_ref'] = ref;
           }
+          // الصوت منفصل مثل الصور حتى لا يُعاد تشفيره مع كل رد نصي جديد.
+          if (message['voice'] != null) {
+            final voice = message.remove('voice');
+            final ref = '${conversation.id}/$i';
+            if (await store.get('assistant_chat_audio', ref) == null) {
+              await store.put('assistant_chat_audio', {
+                'id': ref,
+                'voice': voice,
+              }, userId: userId);
+            }
+            message['voice_ref'] = ref;
+          }
           messages.add(message);
         }
         await store.put('assistant_thread_messages', {
@@ -92,7 +112,7 @@ class LocalAssistantHistoryRepository implements AssistantHistoryRepository {
   ) => store.database.transaction(() async {
     _owner(userId);
     await store.database.customStatement(
-      "DELETE FROM private_records WHERE owner=? AND ((kind IN ('assistant_threads','assistant_thread_messages') AND id=?) OR (kind='assistant_chat_images' AND substr(id,1,?)=?))",
+      "DELETE FROM private_records WHERE owner=? AND ((kind IN ('assistant_threads','assistant_thread_messages') AND id=?) OR (kind IN ('assistant_chat_images','assistant_chat_audio') AND substr(id,1,?)=?))",
       [userId, id, id.length + 1, '$id/'],
     );
     _owner(userId);

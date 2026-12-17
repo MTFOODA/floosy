@@ -1,4 +1,5 @@
 import 'data_preparation_cubit.dart';
+import '../features/credit/presentation/cubit/credit_repayments_cubit.dart';
 import '../features/items/presentation/cubit/recurring_items_cubit.dart';
 import 'package:uuid/uuid.dart';
 import '../domain/usecases/create_manual_transaction.dart';
@@ -84,6 +85,7 @@ class AppRuntime {
     repositories.money,
     _userId,
     refresh.refresh,
+    repaymentRepository: repositories.creditRepayments,
   );
   late final finance = FinanceCubit(
     repositories.money,
@@ -104,6 +106,12 @@ class AppRuntime {
     () => locale.state.languageCode == 'ar',
     refresh.refresh,
   );
+  late final creditRepayments = CreditRepaymentsCubit(
+    repositories.creditRepayments,
+    _userId,
+    () => locale.state.languageCode == 'ar',
+    refresh.refresh,
+  );
   Timer? _recurringTimer;
   Future<void>? _reloading;
   bool _reloadQueued = false;
@@ -111,10 +119,10 @@ class AppRuntime {
     _recurringTimer?.cancel();
     _recurringTimer = null;
     if (active && !_closed) {
-      _recurringTimer = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => recurringItems.reload(synchronize: false),
-      );
+      _recurringTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        recurringItems.reload(synchronize: false);
+        creditRepayments.reload();
+      });
     }
   }
 
@@ -174,7 +182,9 @@ class AppRuntime {
     _userId,
     () => finance.state.map((snapshot) => snapshot.card).value,
     refresh.refresh,
+    onItemCommitted: items.applyCommittedItem,
     history: repositories.assistantHistory,
+    preferences: repositories.preferences,
   );
   final filter = TransactionFilterCubit();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
@@ -247,9 +257,11 @@ class AppRuntime {
     finance.clear(FinanceSnapshot.empty());
     items.clear(const ItemsSnapshot());
     recurringItems.clear();
+    creditRepayments.clear();
     _notificationRevocation = (() async {
       await repositories.bindNotificationUser?.call(null);
       await repositories.recurringItems?.cancelNotifications();
+      await repositories.creditRepayments?.cancelNotifications();
     })().catchError((Object _) {});
     cards.clear(const []);
     profile.clear(null);
@@ -312,6 +324,12 @@ class AppRuntime {
           auth.state.userId != user) {
         return;
       }
+      await chat.restoreConsent();
+      if (_closed ||
+          generation != _preparationGeneration ||
+          auth.state.userId != user) {
+        return;
+      }
       preparation.ready(user);
       sms.start();
       await reload();
@@ -352,6 +370,7 @@ class AppRuntime {
     // Salary plans are card-scoped. Refresh the selected-card snapshot before
     // asking the salary cubit which plan belongs to the current screen.
     await cards.reload();
+    await creditRepayments.reload();
     await Future.wait([
       finance.reload(),
       items.reload(),
@@ -383,6 +402,7 @@ class AppRuntime {
       finance,
       items,
       recurringItems,
+      creditRepayments,
       profile,
       budgets,
       analytics,

@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import '../../domain/entities/generated_item_image.dart';
+import '../../domain/entities/item_model.dart';
 import '../../domain/repositories/assistant_image_repository.dart';
 import '../../domain/repositories/item_repository.dart';
 import '../local/datasources/private_record_store.dart';
@@ -10,7 +11,7 @@ class LocalAssistantImageStore implements AssistantImageStore {
   LocalAssistantImageStore(this.store, this.items);
 
   @override
-  Future<void> save({
+  Future<Item> save({
     required String userId,
     required GeneratedItemImage image,
     String? itemId,
@@ -59,7 +60,10 @@ class LocalAssistantImageStore implements AssistantImageStore {
       [userId, mediaId, image.mimeType, packPrivateData(image.bytes)],
     );
     checkOwner();
-    await items.updateItem(item.copyWith(imageUrl: 'vault-media:$mediaId'));
+    final saved = await items.updateItem(
+      item.copyWith(imageUrl: 'vault-media:$mediaId'),
+    );
     checkOwner();
+    return saved;
   });
 }

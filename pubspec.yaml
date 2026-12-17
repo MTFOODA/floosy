@@ -6,7 +6,7 @@ version: 1.0.6+12
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.13.0"
+  flutter: ">=3.44.0"
 
 dependencies:
   flutter:
@@ -59,6 +59,10 @@ dependencies:
   timezone: 0.10.1
   flutter_timezone: 5.1.1
   hijri: 3.0.0
+  speech_to_text: 7.5.0
+  record: 7.2.0
+  audioplayers: 6.8.1
+  flutter_tts: 4.2.5
 
 dev_dependencies:
   integration_test:

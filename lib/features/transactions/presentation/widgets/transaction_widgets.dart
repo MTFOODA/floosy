@@ -39,6 +39,7 @@ class TransactionGroup extends StatelessWidget {
   final bool Function(TransactionType) isCredit;
   final IconData Function(TransactionType) typeIcon;
   final void Function(Transaction)? onTransactionTap;
+  final void Function(Transaction)? onTransactionLongPress;
 
   /// Transaction ids that have no resolvable card, so their row shows the red
   /// dot. Computed by the caller from the SAME ownership rules the balances
@@ -54,6 +55,7 @@ class TransactionGroup extends StatelessWidget {
     required this.isCredit,
     required this.typeIcon,
     this.onTransactionTap,
+    this.onTransactionLongPress,
     this.unresolvedCardIds = const {},
     this.bankNameOf,
     this.settlementReviews = const {},
@@ -100,6 +102,9 @@ class TransactionGroup extends StatelessWidget {
                 onTap: onTransactionTap == null
                     ? null
                     : () => onTransactionTap!(transactions[index]),
+                onLongPress: onTransactionLongPress == null
+                    ? null
+                    : () => onTransactionLongPress!(transactions[index]),
               ),
             ),
         ],
@@ -115,6 +120,7 @@ class TransactionCard extends StatelessWidget {
   final bool isCredit;
   final IconData icon;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   /// True when the transaction cannot be attributed to any card, so the red
   /// "needs a card number" dot is shown. While this is true the transaction
@@ -134,6 +140,7 @@ class TransactionCard extends StatelessWidget {
     required this.isCredit,
     required this.icon,
     this.onTap,
+    this.onLongPress,
     this.isCardUnresolved = false,
     this.onResolveCard,
   });
@@ -160,6 +167,7 @@ class TransactionCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(FloosyDesign.radiusMedium),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),

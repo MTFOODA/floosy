@@ -1,3 +1,4 @@
+import 'keyboard_aware_padding.dart';
 import 'dart:ui';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -118,7 +119,7 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
       l['navAnalysis'],
       l['navSettings'],
     ];
-    final bottomPad = MediaQuery.of(context).padding.bottom;
+    final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
 
     return PopScope(
       canPop: canPop,
@@ -129,62 +130,61 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
       },
       child: Scaffold(
         body: widget.child,
-        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-            ? null
-            : Container(
-                decoration: BoxDecoration(
-                  color: context.fc.navBackground.withValues(alpha: 0.94),
-                  border: Border(
-                    top: BorderSide(color: context.fc.borderLight, width: 1),
-                  ),
-                ),
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: bottomPad),
-                      child: SizedBox(
-                        height:
-                            66 + MediaQuery.textScalerOf(context).scale(11) * 2,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _NavItem(
-                              icon: Icons.smart_toy_rounded,
-                              label: labels[0],
-                              isActive: _currentIndex == 0,
-                              onTap: () => _onTap(0),
-                            ),
-                            _NavItem(
-                              icon: Icons.receipt_long_rounded,
-                              label: labels[1],
-                              isActive: _currentIndex == 1,
-                              onTap: () => _onTap(1),
-                            ),
-                            _HomeButton(
-                              label: labels[2],
-                              isActive: _currentIndex == 2,
-                              onTap: () => _onTap(2),
-                            ),
-                            _NavItem(
-                              icon: Icons.analytics_rounded,
-                              label: labels[3],
-                              isActive: _currentIndex == 3,
-                              onTap: () => _onTap(3),
-                            ),
-                            _NavItem(
-                              icon: Icons.settings_rounded,
-                              label: labels[4],
-                              isActive: _currentIndex == 4,
-                              onTap: () => _onTap(4),
-                            ),
-                          ].map((item) => Expanded(child: item)).toList(),
+        bottomNavigationBar: HideWhenKeyboardVisible(
+          child: Container(
+            decoration: BoxDecoration(
+              color: context.fc.navBackground.withValues(alpha: 0.94),
+              border: Border(
+                top: BorderSide(color: context.fc.borderLight, width: 1),
+              ),
+            ),
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomPad),
+                  child: SizedBox(
+                    height: 66 + MediaQuery.textScalerOf(context).scale(11) * 2,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _NavItem(
+                          icon: Icons.smart_toy_rounded,
+                          label: labels[0],
+                          isActive: _currentIndex == 0,
+                          onTap: () => _onTap(0),
                         ),
-                      ),
+                        _NavItem(
+                          icon: Icons.receipt_long_rounded,
+                          label: labels[1],
+                          isActive: _currentIndex == 1,
+                          onTap: () => _onTap(1),
+                        ),
+                        _HomeButton(
+                          label: labels[2],
+                          isActive: _currentIndex == 2,
+                          onTap: () => _onTap(2),
+                        ),
+                        _NavItem(
+                          icon: Icons.analytics_rounded,
+                          label: labels[3],
+                          isActive: _currentIndex == 3,
+                          onTap: () => _onTap(3),
+                        ),
+                        _NavItem(
+                          icon: Icons.settings_rounded,
+                          label: labels[4],
+                          isActive: _currentIndex == 4,
+                          onTap: () => _onTap(4),
+                        ),
+                      ].map((item) => Expanded(child: item)).toList(),
                     ),
                   ),
                 ),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }

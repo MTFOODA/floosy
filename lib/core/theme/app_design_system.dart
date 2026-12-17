@@ -149,7 +149,7 @@ class FloosyDesign {
 
   // ── Helpers ─────────────────────────────────────────────────────────────
   static EdgeInsets horizontalPadding(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     if (width < 360) return const EdgeInsets.symmetric(horizontal: 16);
     return const EdgeInsets.symmetric(horizontal: 20);
   }

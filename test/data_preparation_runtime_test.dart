@@ -118,6 +118,33 @@ void main() {
   }
 
   test(
+    'ready account restores AI agreement, switches isolate it, and logout keeps it',
+    () async {
+      final runtime = AppRuntime(repositories(dependencies.prepareUser));
+      addTearDown(runtime.close);
+      await runtime.retryPreparation();
+      expect(runtime.chat.state.enabled, false);
+      await runtime.chat.enable();
+      expect(runtime.chat.state.enabled, true);
+      account.switchTo(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(runtime.chat.state.enabled, false);
+      var ready = runtime.preparation.stream.firstWhere(
+        (s) => !s.loading && !s.failed && s.userId == 'u',
+      );
+      account.switchTo('u');
+      await ready;
+      expect(runtime.chat.state.enabled, true);
+      ready = runtime.preparation.stream.firstWhere(
+        (s) => !s.loading && !s.failed && s.userId == 'next',
+      );
+      account.switchTo('next');
+      await ready;
+      expect(runtime.chat.state.enabled, false);
+    },
+  );
+
+  test(
     'account preparation waits for notification revocation before authorizing a different user',
     () async {
       var gate = Completer<void>();

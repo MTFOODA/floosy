@@ -109,7 +109,7 @@ void main() {
       GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/ai');
       await tester.pumpAndSettle();
       final chat = runtime.chat;
-      chat.enable();
+      await chat.enable();
       Future<void> setLanguage(String code) async {
         await runtime.locale.setLocale(Locale(code));
         // Wait for the real platform asset bundle to load the new ARB file.
@@ -219,7 +219,7 @@ void main() {
       );
       await setLanguage('en');
       final transactionReply = await send(
-        'سجّل معاملة تجريبية مصروف كاش 12.34 جنيه بتاريخ $today. الوصف قهوة اختبار $marker، واحتفظ بالكود $marker في الوصف باللغتين. الدفع كاش بدون بطاقة.',
+        'سجّل معاملة تجريبية مصروف كاش 12.34 جنيه بتاريخ $today الساعة 14:35. الوصف قهوة اختبار $marker، واحتفظ بالكود $marker في الوصف باللغتين. الدفع كاش بدون بطاقة.',
       );
       expect(transactionReply.action?.name, 'create_transaction');
       expect(transactionReply.action!.arguments['amount_minor'], 1234);
@@ -294,8 +294,9 @@ void main() {
       await capture('floosy-live-statistics');
       if (runtime.finance.state.value?.card != null &&
           runtime.repositories.recurringItems != null) {
+        final reminderCard = runtime.finance.state.value!.card!;
         final reminder = await send(
-          'Set a reminder for the existing item "$itemEnglish" at 09:00 every Sunday through Thursday, starting $tomorrow. Skip Friday and Saturday. Use the currently selected card and pay_with_cash false. Do not create a second item or a transaction.',
+          'Set a reminder for the existing item "$itemEnglish" at 09:00 every Sunday through Thursday, starting $tomorrow. Skip Friday and Saturday. Use bank ${reminderCard.bankName} card ending ${reminderCard.last4} and pay_with_cash false. Do not create a second item or a transaction.',
         );
         expect(reminder.action?.name, 'schedule_item');
         final args = reminder.action!.arguments;

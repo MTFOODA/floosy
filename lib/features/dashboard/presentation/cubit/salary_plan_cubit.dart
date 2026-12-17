@@ -39,6 +39,7 @@ class SalaryPlanCubit extends AsyncCubit<SalaryCycleSummary> {
     required int cycleStartDay,
     required int startingBalanceMinor,
     bool autoDetectSalary = true,
+    SalaryDetectionSettings? detection,
   }) async {
     final userId = _userId();
     if (userId == null) throw StateError('Sign in first');
@@ -54,6 +55,7 @@ class SalaryPlanCubit extends AsyncCubit<SalaryCycleSummary> {
       cardLast4: card.last4,
       bankName: card.bankName,
       autoDetectSalary: autoDetectSalary,
+      detection: detection,
     );
     await reload();
     _onChanged();

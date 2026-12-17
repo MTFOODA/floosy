@@ -35,7 +35,7 @@ Configuration presence alone is not a provider health guarantee.
    runtime supplies `SUPABASE_URL` and `SUPABASE_ANON_KEY`; no service-role key
    or financial database migration is needed.
 4. Sign in to Floosy and open the assistant. Read the cloud disclosure and enable
-   it for the session. An unauthenticated request must return 401; an authenticated
+   it once for this account on the device. An unauthenticated request must return 401; an authenticated
    request without the provider secret returns 503.
 
 The model is fixed on the server; users cannot select a paid fallback. Google's
@@ -45,6 +45,102 @@ Quota exhaustion returns a clear message without changing any ledger data. The
 gateway also applies a best-effort per-isolate burst guard of eight requests per
 minute per user. Each chat turn can make up to three model requests when gathering
 statistics. This guard is not a distributed global quota.
+
+## Voice requests and card changes
+
+The assistant header uses “Hello, I’m Floosy” / “أهلًا، أنا فلوسي”, with history,
+new conversation and cloud-disable controls in the same row. The microphone uses
+`speech_to_text` 7.5.0 and the phone's speech recognition service, in Arabic or
+English. Audio is handled by the platform service, which may use its network;
+Floosy stores no audio files. The microphone sits before the input box in reading
+order. Hold it to speak, release to finish and send; dragging upward locks recording
+so the user can lift their finger, continue speaking and finish with Send. A cancel
+control discards the voice addition and restores any typed draft. Recognition uses
+the app language, with no separate language button or review-text helper.
+
+The OS recognizer has short-session limits: a hold requests a longer pause, restarts
+after completed segments or silence, and combines their words into one request.
+Brief gaps during a platform restart remain possible; this is not a raw audio
+recorder or a guarantee of uninterrupted dictation. Silence alone never submits a
+held or locked recording. Release waits for final words, with a bounded stop window
+for recognizers that fail to respond. Cancellation, backgrounding, permission errors
+and network errors stop the recording without submitting it. Requests over the
+chat's 2,000-character limit are rejected rather than silently truncated. Duplicate
+completion callbacks cannot send twice. Clarifications use the existing chat and
+changes still require confirmation before saving.
+Stable intermediate utterances inside a single OS recognition session are retained
+separately from the current partial phrase. Pauses, empty recognition events and a
+later final-result echo no longer erase or duplicate preceding stable words. The
+input grows upward to several lines according to available height, then scrolls
+without discarding text; Arabic and English layouts are both covered by UI tests.
+
+## Transaction occurrence time
+
+New AI transaction requests require a local `time` in `HH:mm` format alongside the
+date and other required details. Missing or invalid time produces a localized
+question before any review or write; ambiguous AM/PM is clarified by the model.
+No default midnight/current time is inserted. Explicit “now” can use the device's
+`now_local` context. The app validates the clock range and local date/time round
+trip, persists the actual hour/minute, and shows them in the review and saved
+receipt. Card transactions still require explicit bank and last-four identity;
+cash expenses do not ask for a card. The server adds the required time schema only
+for clients advertising `transaction_time_required`, preserving older clients.
+
+Verification on December 15, 2026: all 274 Flutter tests and 20 gateway tests passed,
+and analysis reported no issues. The regular Android APK including transcript
+preservation, expanding input and transaction time is available at
+`output/floosy-ai-time-and-voice-debug.apk`. No phone was attached for installation
+at this verification, so the updated physical-device flow is not claimed tested.
+
+## Voice verification notes
+
+The hold/lock update passed 27 focused speech, gesture and screen-layout checks in
+Arabic and English, including narrow screens with enlarged text. These checks use
+mock recognizer events; hardware transcription was verified in the earlier live
+check below, and the new physical hold/slide gesture still needs a user trial.
+No additional provider API key is needed. Android needs
+microphone permission and an installed recognition service; iOS needs microphone
+and speech-recognition permission. Mocked speech callbacks cover language choice,
+automatic submission, final-result ordering, permission failure and background cancellation.
+
+The connected Android phone reproduced the Arabic startup failure: its recognizer
+reported 31 on-device locales with no Arabic, despite accepting `ar_EG` and entering
+the listening state when requested directly. The app therefore skips Android
+locale enumeration and lets the selected recognition service validate the tag.
+On other platforms, optional locale discovery has a three-second limit. Startup
+waits for the actual listening callback, with bounded timeouts; no-match/silence,
+permission, language, audio, busy and network errors have separate localized text.
+The diagnostic recorded no spoken content and changed no financial records.
+The owner then confirmed actual Arabic speech appeared in the assistant input on
+the updated regular app. USB touch injection is disabled on this phone, so the
+owner performed the microphone tap and speech while the agent checked the UI.
+After the owner sent the transcript, the agent verified the live app displayed
+an item review for coffee at 50 EGP with its confirmation button. The input was
+cleared after sending. No confirmation or record creation was performed during
+this microphone-to-model check.
+
+Supported new proposals: two card colors, credit/debit type and credit limit,
+cash-withdrawal setting, adding a deposit/repayment, setting a debit balance, and
+monthly salary/cycle-day/detection settings. Salary configuration does not create
+income; actual received salary uses an income transaction. Each card-bound write,
+including transactions and reminders, requires an explicitly supplied bank and
+four ending digits. The device resolves the exact account-owned card independently
+of the selected dashboard card and rejects ambiguous matches. Names, descriptions
+and proposals continue to respect app/conversation languages separately.
+
+Card changes use a preview and explicit confirmation. A snapshot of card settings,
+balance and salary prevents executing a stale proposal; writes and verification
+run in a local database transaction. Missing details produce a localized question.
+Successful execution produces a receipt from actual saved values, including the
+target card and amounts. The model cannot claim a successful write on its own.
+
+Verification on December 14, 2026: all 254 Flutter tests and 19 gateway tests passed;
+`flutter analyze --no-pub` reported no issues. The updated Android debug APK builds
+successfully at `output/floosy-ai-voice-debug.apk` and was installed on the connected
+phone with `adb install -r`, preserving app data. The gateway instruction update was
+deployed with JWT verification still enabled: Floosy translates record names itself
+and discusses amounts in pounds rather than asking users for internal minor units.
+A new iOS build is not claimed by these checks.
 
 ## Item pictures
 
@@ -93,12 +189,30 @@ untranslated records fall back to their original text. Both descriptions are
 searchable; money, source evidence and proper merchant names are preserved.
 
 Ask “ضيف عنصر قهوة بسعر 50 جنيه وولّد له صورة” or “ولّد صورة لعنصر القهوة”.
-The assistant proposes `create_item` with an optional `image_prompt`, or
+Every AI-created item includes an automatically generated picture. The assistant
+proposes `create_item` with an `image_prompt`, or
 `generate_item_image` for an existing item. It generates and decodes a bounded
-PNG/JPEG preview before displaying the confirmation. Only the object description
+PNG/JPEG preview before displaying the confirmation. If the model omits the image
+description, the app derives it from the item name. The AI creation path refuses
+to save without its preview; provider failure leaves no partial item. Manual item
+creation remains available. For a saved item, a picture change uses its existing ID
+and preserves its name, price and links. A revised unsaved proposal replaces the
+previous proposal and can create only one item. Only the object description
 is sent to Cloudflare; financial context and the user's JWT are not forwarded.
 
 Confirming saves the bitmap in `private_media` inside the encrypted local vault.
+The image store returns the committed item after its database transaction finishes.
+The assistant publishes that exact item (including its versioned image reference)
+to `ItemsCubit` before emitting the successful-save reply. Home and Items consume
+that same snapshot. Publishing invalidates reads started before the commit so an
+old background reload cannot temporarily remove the new item or restore its old
+picture. Usage/frequency metadata for existing items is retained, and the regular
+background refresh can finish separately. Manual item creation/editing uses the
+same immediate publication rule.
+
+Picture generation and confirmed saving have separate localized progress labels.
+No ETA is invented: picture generation still depends on the provider, and a success
+reply is reserved for a committed result that has already reached the item list.
 Creating an item and saving its picture are one local transaction. Replacing an
 existing photo checks the original reference again so a newer photo is not
 overwritten by an older preview. Cancellation or generation failure leaves the
@@ -193,12 +307,16 @@ transaction/item counts stayed unchanged. The regular APK was restored afterward
 Evidence: `output/floosy-history-device-report.json`,
 `output/floosy-history-conversation.png`, `output/floosy-history-list.png`.
 
-The user explicitly enables cloud AI for each app session. It sends the latest
+The user explicitly enables cloud AI once per account on this device. That choice
+is persisted locally and restored after account preparation, including app restart
+and signing back into the same account. Each account agrees separately. The cloud
+disable button revokes the saved choice, while logout only clears the active view.
+Late preference reads/writes cannot enable a different account. It sends the latest
 16 chat messages, current/previous-month aggregates, merchant labels, current
 balance totals, selected-card salary-cycle totals and up to 60 active item summaries
 through Supabase to Google. Additional requested period results are aggregated
 locally before transmission. The active chat view is cleared on account change
-or when ending the cloud session; saved history remains in the account's local vault.
+or when disabling cloud AI; saved history remains in the account's local vault.
 
 Full SMS bodies, card numbers, transaction IDs, raw references and complete ledger
 rows are not automatically uploaded. SMS notes are not used as merchant labels.

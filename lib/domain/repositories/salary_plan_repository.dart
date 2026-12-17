@@ -17,6 +17,7 @@ abstract interface class SalaryPlanRepository {
     String? bankName,
     bool autoDetectSalary = true,
     DateTime? effectiveFrom,
+    SalaryDetectionSettings? detection,
   });
 
   Future<SalaryCycleSummary> summaryFor(

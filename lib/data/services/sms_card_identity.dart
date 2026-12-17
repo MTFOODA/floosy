@@ -3,12 +3,15 @@ import 'sms_parser_service.dart';
 import '../../domain/entities/transaction_model.dart';
 
 /// A bank account is not a card. User-confirmed links bridge the two.
-String? smsCardIdentityKey(
-    {required String? sender,
-    required String body,
-    required String? bankName,
-    required TransactionType? type}) {
-  final bank = normalizeBankIdentity(bankName);
+String? smsCardIdentityKey({
+  required String? sender,
+  required String body,
+  required String? bankName,
+  required TransactionType? type,
+}) {
+  final bank =
+      BankCatalog.byIdentity(bankName)?.code.toLowerCase() ??
+      normalizeBankIdentity(bankName);
   if (bank == null || type == null || (sender ?? '').trim().isEmpty) {
     return null;
   }

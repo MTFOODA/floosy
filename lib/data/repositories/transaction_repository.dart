@@ -2,6 +2,7 @@ import '../../domain/repositories/transaction_repository.dart' as domain;
 import 'package:drift/drift.dart' show Variable;
 import '../../domain/entities/transaction_model.dart';
 import '../../domain/entities/transaction_edit_policy.dart';
+import '../../domain/entities/trashed_transaction.dart';
 import '../remote/datasources/transaction_remote_datasource.dart';
 import '../local/datasources/transaction_local_datasource.dart';
 import '../remote/datasources/money_remote_datasource.dart';
@@ -13,7 +14,73 @@ class TransactionRepository
     implements
         domain.TransactionRepository,
         domain.TransactionEvidenceRepository,
+        domain.TransactionTrashRepository,
         domain.TransactionBankIdentityRepository {
+  @override
+  Future<List<TrashedTransaction>> getTrashedTransactions(String userId) async {
+    _user(userId);
+    final rows = await _local.getTrashedTransactions(userId);
+    _user(userId);
+    return rows;
+  }
+
+  Future<void> _requireTrashState(
+    String userId,
+    String id,
+    bool trashed,
+  ) async {
+    _user(userId);
+    final row = await _local.database
+        .customSelect(
+          'SELECT deleted_at FROM transactions WHERE user_id=? AND id=?',
+          variables: [Variable(userId), Variable(id)],
+        )
+        .getSingleOrNull();
+    _user(userId);
+    if (row == null || (row.data['deleted_at'] != null) != trashed) {
+      throw StateError('Transaction is not in the expected state');
+    }
+  }
+
+  @override
+  Future<void> moveToTrash(
+    String userId,
+    String transactionId,
+  ) => _local.database.transaction(() async {
+    await _requireTrashState(userId, transactionId, false);
+    await _local.database.customStatement(
+      'UPDATE transactions SET deleted_at=?,updated_at=? WHERE user_id=? AND id=? AND deleted_at IS NULL',
+      [
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        userId,
+        transactionId,
+      ],
+    );
+    _user(userId);
+  });
+
+  @override
+  Future<void> restoreFromTrash(
+    String userId,
+    String transactionId,
+  ) => _local.database.transaction(() async {
+    await _requireTrashState(userId, transactionId, true);
+    await _local.database.customStatement(
+      'UPDATE transactions SET deleted_at=NULL,updated_at=? WHERE user_id=? AND id=? AND deleted_at IS NOT NULL',
+      [DateTime.now().millisecondsSinceEpoch ~/ 1000, userId, transactionId],
+    );
+    _user(userId);
+  });
+
+  @override
+  Future<void> permanentlyDeleteTrashed(String userId, String transactionId) =>
+      _local.database.transaction(() async {
+        await _requireTrashState(userId, transactionId, true);
+        await deleteTransaction(transactionId: transactionId);
+        _user(userId);
+      });
+
   @override
   Future<T> editAtomically<T>(Future<T> Function() action) =>
       _local.database.transaction(action);
@@ -244,6 +311,15 @@ class TransactionRepository
     await _deleteMovements?.call(transactionId);
     await _detachSms?.call(transactionId);
     final database = _local.database;
+    // Old imports may reference the expense instead of its transaction.
+    // Remove both forms before deleting the expense; soft deletion preserves
+    // them all so restoration never has to recreate ledger movements.
+    for (final table in ['bank_movements', 'cash_movements']) {
+      await database.customStatement(
+        "DELETE FROM $table WHERE (reference_type='transaction' AND reference_id=?) OR (reference_type='expense' AND reference_id IN (SELECT id FROM expenses WHERE transaction_id=?))",
+        [transactionId, transactionId],
+      );
+    }
     await database.customStatement(
       'DELETE FROM item_usages WHERE expense_id IN (SELECT id FROM expenses WHERE transaction_id=?)',
       [transactionId],

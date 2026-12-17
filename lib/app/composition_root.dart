@@ -1,4 +1,5 @@
 import '../data/services/fresh_start_service.dart';
+import '../data/repositories/credit_repayment_repository.dart';
 import 'package:http/http.dart' as http;
 import '../config/supabase_config.dart';
 import '../data/repositories/financial_assistant_repository.dart';
@@ -127,6 +128,17 @@ class AppDependencies {
   TransactionRepository? _transactionOverride;
   late final accountRepository = SupabaseAccountRepository(authRepository);
   late final preferences = PrivateAppPreferences(privateRecords);
+  late final itemNotifications = ItemNotificationService(
+    resolveImage: itemImageService.resolveImage,
+  );
+  late final creditRepayments = LocalCreditRepaymentRepository(
+    findTransaction: transactionLocalDataSource.getTransactionById,
+    store: privateRecords,
+    transactions: transactionRepository,
+    cards: detectedCardRepository,
+    money: moneyRepository,
+    notifications: itemNotifications,
+  );
   late final recurringItems = LocalRecurringItemRepository(
     store: privateRecords,
     items: itemRepository,
@@ -134,9 +146,7 @@ class AppDependencies {
     money: moneyRepository,
     expenses: expenseLocalDataSource,
     moneyLocal: moneyLocalDataSource,
-    notifications: ItemNotificationService(
-      resolveImage: itemImageService.resolveImage,
-    ),
+    notifications: itemNotifications,
     authorizeAction: notificationSession.authorize,
   );
   late final notificationSession = NotificationSessionStore(appDatabase);
@@ -360,6 +370,7 @@ class AppDependencies {
     final moneyRepo = moneyRepository;
     final detectedCardRepo = detectedCardRepository;
     return SMSTransactionProcessor(
+      creditRepayments: creditRepayments,
       settlementReviews: settlementReviews,
       exchangeService: EgpExchangeService(),
       moneyRepository: moneyRepo,
@@ -493,6 +504,7 @@ class AppDependencies {
     return UserProfileRepository(remoteDataSource: remote);
   })();
   AppRepositories repositories() => AppRepositories(
+    creditRepayments: creditRepayments,
     assistantHistory: LocalAssistantHistoryRepository(privateRecords),
     assistant: financialAssistant,
     assistantImages: LocalAssistantImageStore(privateRecords, itemRepository),

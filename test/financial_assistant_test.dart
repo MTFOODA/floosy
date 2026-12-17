@@ -19,10 +19,14 @@ import 'package:floosy/domain/repositories/financial_assistant_repository.dart';
 import 'package:floosy/domain/usecases/assistant_tools.dart';
 import 'package:floosy/features/ai/presentation/cubit/ai_chat_cubit.dart';
 import 'package:floosy/domain/entities/generated_item_image.dart';
+import 'package:floosy/domain/entities/assistant_voice_clip.dart';
+import 'package:floosy/domain/repositories/assistant_history_repository.dart';
+import 'dart:typed_data';
 import 'package:floosy/domain/repositories/assistant_image_repository.dart';
 import 'package:floosy/data/services/assistant_image_store.dart';
 import 'package:floosy/data/repositories/assistant_history_repository.dart';
 import 'package:floosy/features/pocket_cash/presentation/cubit/pocket_cash_cubit.dart';
+import 'package:floosy/features/items/presentation/cubit/items_cubit.dart';
 
 const _bitmap =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPoSHMBAAKsATMwzRKFAAAAAElFTkSuQmCC';
@@ -31,14 +35,18 @@ GeneratedItemImage _image() =>
 
 class _Model implements FinancialAssistantRepository, AssistantImageGenerator {
   int calls = 0;
+  final imagePrompts = <String>[];
   bool? replyArabic;
   List<Map<String, dynamic>>? history;
   Map<String, dynamic>? facts;
   Future<AssistantReply> Function()? answer;
   Future<GeneratedItemImage> Function()? imageAnswer;
   @override
-  Future<GeneratedItemImage> generateItemImage(String prompt) async =>
-      imageAnswer?.call() ?? _image();
+  Future<GeneratedItemImage> generateItemImage(String prompt) async {
+    imagePrompts.add(prompt);
+    return imageAnswer?.call() ?? _image();
+  }
+
   @override
   Future<AssistantReply> reply({
     required List<Map<String, dynamic>> messages,
@@ -74,6 +82,7 @@ void main() {
   late DetectedCard card;
   late _Model model;
   late AIChatCubit cubit;
+  late ItemsCubit publishedItems;
   String? owner;
   var changes = 0;
   setUp(() async {
@@ -111,20 +120,346 @@ void main() {
       ),
     );
     model = _Model();
+    publishedItems = ItemsCubit(
+      dependencies.itemRepository,
+      dependencies.queries,
+      () => owner,
+      () {},
+    );
     cubit = AIChatCubit(
       model,
       tools,
       () => owner,
       () => card,
       () => changes++,
+      onItemCommitted: publishedItems.applyCommittedItem,
       history: LocalAssistantHistoryRepository(dependencies.privateRecords),
     );
   });
   tearDown(() async {
     await cubit.close();
+    await publishedItems.close();
     await dependencies.close();
     await client.dispose();
   });
+
+  Future<List<Transaction>> records() =>
+      dependencies.transactionRepository.getTransactions(userId: 'u');
+
+  AssistantOperation cash({int amount = 5000}) =>
+      AssistantOperation('create_transaction', {
+        'type': 'cash_expense',
+        'amount_minor': amount,
+        'note': 'Coffee',
+        'note_ar': 'قهوة',
+        'date': assistantDay(DateTime.now()),
+        'time': '14:35',
+        'payment_source': 'none',
+      });
+
+  test(
+    'voice history keeps audio encrypted separately and deletion removes its private media',
+    () async {
+      final history = LocalAssistantHistoryRepository(
+        dependencies.privateRecords,
+      );
+      final bytes = Uint8List(48);
+      final clip = AssistantVoiceClip(bytes, const Duration(milliseconds: 1), [
+        .1,
+        .4,
+      ]);
+      await history.save(
+        'u',
+        AssistantConversation(
+          id: 'voice-thread',
+          title: 'Voice',
+          updatedAt: DateTime.now(),
+          messages: [
+            ChatMessage(text: 'Coffee', isUser: true, voice: clip).toHistory(),
+          ],
+        ),
+      );
+      final body = await dependencies.privateRecords.get(
+        'assistant_thread_messages',
+        'voice-thread',
+      );
+      final stored = (body!['messages'] as List).single as Map;
+      expect(stored['voice'], isNull);
+      expect(stored['voice_ref'], 'voice-thread/0');
+      final restored = (await history.get('u', 'voice-thread'))!;
+      expect(
+        ChatMessage.fromHistory(restored.messages.single).voice!.bytes,
+        bytes,
+      );
+      await history.delete('u', 'voice-thread');
+      expect(
+        await dependencies.privateRecords.get(
+          'assistant_chat_audio',
+          'voice-thread/0',
+        ),
+        isNull,
+      );
+      expect(await records(), isEmpty);
+    },
+  );
+
+  test('renamed history keeps its title after later replies', () async {
+    model.answer = () async => const AssistantReply('Hello', null);
+    await cubit.enable();
+    await cubit.send('Hello', errorText: 'error');
+    await cubit.flushHistory();
+    final id = cubit.conversationId;
+    await cubit.renameConversation(id, 'My spending plan');
+    await cubit.send('Tell me more', errorText: 'error');
+    await cubit.flushHistory();
+    expect((await cubit.history()).single.title, 'My spending plan');
+    expect(await records(), isEmpty);
+  });
+
+  test(
+    'stopping a model request cannot publish a late proposal or create an item',
+    () async {
+      final response = Completer<AssistantReply>();
+      model.answer = () => response.future;
+      await cubit.enable();
+      final sending = cubit.send('Coffee', errorText: 'error');
+      while (model.calls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      cubit.stopReply();
+      response.complete(
+        AssistantReply(
+          'Review',
+          AssistantOperation('create_item', {
+            'name': 'Coffee',
+            'name_ar': 'قهوة',
+            'price_minor': 5000,
+          }),
+        ),
+      );
+      await sending;
+      expect(cubit.state.typing, false);
+      expect(cubit.state.messages.any((m) => m.action != null), false);
+      expect(await dependencies.itemRepository.getAllItems('u'), isEmpty);
+    },
+  );
+
+  test(
+    'recent transaction read returns actual records without bank message or full card data',
+    () async {
+      await tools.execute('u', cash(), null);
+      model.answer = () async =>
+          AssistantReply('', AssistantOperation('recent_transactions', {}));
+      await cubit.enable();
+      await cubit.send('Show recent transactions', errorText: 'error');
+      final row = cubit.state.messages.last.recent!.single;
+      expect(row['amount_minor'], cash().arguments['amount_minor']);
+      expect(row.keys, isNot(contains('raw_reference')));
+      expect(row.keys, isNot(contains('card_last4')));
+      expect(await records(), hasLength(1));
+      expect(changes, 0);
+    },
+  );
+
+  test(
+    'item and image reach the visible list before the assistant announces success',
+    () async {
+      final generating = Completer<void>();
+      final image = Completer<GeneratedItemImage>();
+      model.answer = () async => AssistantReply(
+        'Review',
+        AssistantOperation('create_item', {
+          'name': 'Breakfast',
+          'name_ar': 'فطار',
+          'price_minor': 7000,
+        }),
+      );
+      model.imageAnswer = () {
+        generating.complete();
+        return image.future;
+      };
+      await cubit.enable();
+      final request = cubit.send(
+        'ضيف عنصر فطار بسبعين جنيه',
+        errorText: 'error',
+        arabic: true,
+      );
+      await generating.future;
+      expect(cubit.state.workStage, ChatWorkStage.generatingImage);
+      expect(cubit.state.typing, true);
+      expect(publishedItems.state.value?.active ?? [], isEmpty);
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+      image.complete(_image());
+      await request;
+      expect(publishedItems.state.value?.active ?? [], isEmpty);
+      var visibleOnSuccess = false;
+      final subscription = cubit.stream.listen((state) {
+        if (!state.typing &&
+            state.messages.any(
+              (m) => m.actionStatus == ChatActionStatus.completed,
+            )) {
+          visibleOnSuccess =
+              publishedItems.state.value?.active.single.imageUrl?.startsWith(
+                'vault-media:',
+              ) ==
+              true;
+        }
+      });
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: true);
+      await Future<void>.delayed(Duration.zero);
+      await subscription.cancel();
+      expect(visibleOnSuccess, true);
+      final visible = publishedItems.state.value!.active.single;
+      expect(visible.nameAr, 'فطار');
+      expect(
+        await dependencies.queries.resolveImage(visible.imageUrl!),
+        isNotNull,
+      );
+      expect(cubit.state.messages.last.text, contains('أضفت العنصر'));
+      expect(changes, 1);
+    },
+  );
+
+  test(
+    'card change asks for explicit identity despite a model-invented target',
+    () async {
+      model.answer = () async => AssistantReply(
+        'Done',
+        AssistantOperation('add_card_balance', {
+          'bank_name': 'CIB',
+          'card_last4': '1234',
+          'amount_minor': 5000,
+        }),
+      );
+      await cubit.enable();
+      await cubit.send('Add 50 to my card', errorText: 'Error', arabic: false);
+      expect(cubit.state.messages.last.action, isNull);
+      expect(cubit.state.messages.last.text, contains('bank and last four'));
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '1234',
+          bankName: 'CIB',
+        ),
+        0,
+      );
+      await cubit.send('CIB 1234', errorText: 'Error', arabic: false);
+      expect(cubit.state.messages.last.actionStatus, ChatActionStatus.pending);
+      final index = cubit.state.messages.length - 1;
+      await cubit.confirm(index, arabic: false);
+      await cubit.confirm(index, arabic: false);
+      expect(cubit.state.messages.last.text, contains('Added 50 EGP'));
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '1234',
+          bankName: 'CIB',
+        ),
+        5000,
+      );
+      await cubit.send('Add another 50', errorText: 'Error', arabic: false);
+      expect(cubit.state.messages.last.action, isNull);
+      expect(cubit.state.messages.last.text, contains('bank and last four'));
+    },
+  );
+
+  test(
+    'card proposal selects its explicit bank rather than the current selected card',
+    () async {
+      final target = await dependencies.detectedCardRepository.upsertCard(
+        userId: 'u',
+        last4: '1234',
+        bankName: 'NBE',
+      );
+      model.answer = () async => AssistantReply(
+        'Review',
+        AssistantOperation('set_card_balance', {
+          'bank_name': 'NBE',
+          'card_last4': '1234',
+          'balance_minor': 60000,
+        }),
+      );
+      await cubit.enable();
+      await cubit.send(
+        'Set NBE 1234 balance to 600 EGP',
+        errorText: 'Error',
+        arabic: false,
+      );
+      expect(cubit.state.messages.last.card!.id, target.id);
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: false);
+      expect(cubit.state.messages.last.text, contains('600 EGP'));
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '1234',
+          bankName: 'NBE',
+        ),
+        60000,
+      );
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '1234',
+          bankName: 'CIB',
+        ),
+        0,
+      );
+    },
+  );
+
+  test(
+    'received salary needs an explicit target and credits that card only',
+    () async {
+      await dependencies.detectedCardRepository.upsertCard(
+        userId: 'u',
+        last4: '5678',
+        bankName: 'NBE',
+      );
+      final args = <String, dynamic>{
+        'type': 'income',
+        'amount_minor': 30000,
+        'note': 'Salary',
+        'note_ar': 'راتب',
+        'date': assistantDay(DateTime.now()),
+        'time': '09:15',
+        'payment_source': 'selected',
+      };
+      model.answer = () async => AssistantReply(
+        'Review',
+        AssistantOperation('create_transaction', args),
+      );
+      await cubit.enable();
+      await cubit.send(
+        'Record salary 300 EGP on my card today',
+        errorText: 'error',
+        arabic: false,
+      );
+      expect(cubit.state.messages.last.action, isNull);
+      expect(cubit.state.messages.last.text, contains('bank and last four'));
+      args.addAll({'bank_name': 'NBE', 'card_last4': '5678'});
+      await cubit.send('NBE 5678', errorText: 'error', arabic: false);
+      expect(cubit.state.messages.last.actionStatus, ChatActionStatus.pending);
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: false);
+      expect(cubit.state.messages.last.text, contains('300 EGP'));
+      expect(cubit.state.messages.last.text, contains('5678'));
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '5678',
+          bankName: 'NBE',
+        ),
+        30000,
+      );
+      expect(
+        await dependencies.moneyRepository.getMyBalanceForCard(
+          'u',
+          '1234',
+          bankName: 'CIB',
+        ),
+        0,
+      );
+    },
+  );
 
   test(
     'removing an item image deletes its generated versions without touching other items',
@@ -171,18 +506,91 @@ void main() {
     },
   );
 
-  Future<List<Transaction>> records() =>
-      dependencies.transactionRepository.getTransactions(userId: 'u');
+  for (final arabic in [false, true]) {
+    test(
+      'missing transaction time asks a localized question and saves the supplied follow-up ($arabic)',
+      () async {
+        final arguments = <String, dynamic>{...cash().arguments}
+          ..remove('time');
+        model.answer = () async => AssistantReply(
+          'Review',
+          AssistantOperation('create_transaction', arguments),
+        );
+        await cubit.enable();
+        await cubit.send(
+          arabic
+              ? 'سجّل مصروف قهوة كاش 50 جنيه النهارده'
+              : 'Record a cash coffee expense for 50 EGP today',
+          errorText: 'error',
+          arabic: arabic,
+        );
+        expect(cubit.state.messages.last.action, isNull);
+        expect(
+          cubit.state.messages.last.text,
+          contains(arabic ? 'الساعة كام' : 'What time'),
+        );
+        expect(await records(), isEmpty);
+        expect(model.facts!['transaction_time_required'], true);
+        expect(model.facts!['now_local'], isA<String>());
+        arguments['time'] = '15:30';
+        await cubit.send(
+          arabic ? 'الساعة تلاتة ونص بعد الظهر' : 'At 3:30 PM',
+          errorText: 'error',
+          arabic: arabic,
+        );
+        expect(
+          cubit.state.messages.last.actionStatus,
+          ChatActionStatus.pending,
+        );
+        expect(cubit.state.messages.last.action!.arguments['time'], '15:30');
+        expect(await records(), isEmpty);
+        await cubit.confirm(cubit.state.messages.length - 1, arabic: arabic);
+        final row = (await records()).single;
+        expect(row.transactionDate.hour, 15);
+        expect(row.transactionDate.minute, 30);
+        expect(assistantDay(row.transactionDate), arguments['date']);
+        expect(cubit.state.messages.last.text, contains('15:30'));
+      },
+    );
+  }
 
-  AssistantOperation cash({int amount = 5000}) =>
-      AssistantOperation('create_transaction', {
-        'type': 'cash_expense',
-        'amount_minor': amount,
-        'note': 'Coffee',
-        'note_ar': 'قهوة',
-        'date': assistantDay(DateTime.now()),
-        'payment_source': 'none',
-      });
+  test(
+    'a transaction cannot default to midnight or silently accept an invalid clock',
+    () async {
+      for (final time in [
+        null,
+        '',
+        '3',
+        '3 PM',
+        '24:00',
+        '12:60',
+        '15:30Z',
+        '15:30:00',
+      ]) {
+        final arguments = <String, dynamic>{...cash().arguments, 'time': time};
+        await expectLater(
+          tools.execute(
+            'u',
+            AssistantOperation('create_transaction', arguments),
+            null,
+          ),
+          throwsA(isA<AssistantClarification>()),
+        );
+      }
+      expect(await records(), isEmpty);
+      await tools.execute(
+        'u',
+        AssistantOperation('create_transaction', {
+          ...cash().arguments,
+          'time': '00:00',
+        }),
+        null,
+      );
+      final row = (await records()).single;
+      expect(row.transactionDate.hour, 0);
+      expect(row.transactionDate.minute, 0);
+    },
+  );
 
   test(
     'history persists images and messages across restart without reviving pending writes',
@@ -300,7 +708,7 @@ void main() {
       expect(row.notesAr, 'قهوة');
       expect(row.displayDescription(arabic: true), 'قهوة');
       expect(row.displayDescription(arabic: false), 'Coffee');
-      expect(cubit.state.messages.last.text, startsWith('تم الحفظ'));
+      expect(cubit.state.messages.last.text, startsWith('سجّلت حركة: قهوة'));
       final stats = assistantStatistics(
         [row],
         DateTime(2000),
@@ -329,23 +737,121 @@ void main() {
     },
   );
 
-  test('items without images also persist both languages', () async {
-    model.answer = () async => AssistantReply(
-      'Review',
-      AssistantOperation('create_item', {
-        'name': 'Internet',
-        'name_ar': 'إنترنت',
+  test(
+    'ordinary item requests automatically generate images and persist both languages',
+    () async {
+      model.answer = () async => AssistantReply(
+        'Review',
+        AssistantOperation('create_item', {
+          'name': 'Internet',
+          'name_ar': 'إنترنت',
+          'price_minor': 5000,
+        }),
+      );
+      cubit.enable();
+      await cubit.send('Add internet item', errorText: 'error', arabic: true);
+      expect(model.imagePrompts, ['An illustration representing Internet']);
+      expect(cubit.state.messages.last.image, isNotNull);
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: true);
+      final item = (await dependencies.itemRepository.getActiveItems(
+        'u',
+      )).single;
+      expect(item.name, 'Internet');
+      expect(item.nameAr, 'إنترنت');
+      expect(item.imageUrl, startsWith('vault-media:'));
+      expect(cubit.state.messages.last.text, contains('Added item Internet'));
+    },
+  );
+
+  test(
+    'automatic picture failure cannot create a pictureless item or confirmation',
+    () async {
+      final operation = AssistantOperation('create_item', {
+        'name': 'Coffee',
+        'name_ar': 'قهوة',
         'price_minor': 5000,
-      }),
-    );
-    cubit.enable();
-    await cubit.send('Add internet item', errorText: 'error', arabic: true);
-    await cubit.confirm(cubit.state.messages.length - 1, arabic: true);
-    final item = (await dependencies.itemRepository.getActiveItems('u')).single;
-    expect(item.name, 'Internet');
-    expect(item.nameAr, 'إنترنت');
-    expect(cubit.state.messages.last.text, startsWith('Saved.'));
-  });
+      });
+      model.answer = () async => AssistantReply('Review', operation);
+      model.imageAnswer = () async =>
+          throw const AssistantException(AssistantFailure.imageUnavailable);
+      await cubit.enable();
+      await cubit.send(
+        'Add coffee for 50 EGP',
+        errorText: 'error',
+        arabic: false,
+      );
+      expect(model.imagePrompts, ['An illustration representing Coffee']);
+      expect(cubit.state.messages.last.action, isNull);
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+      await expectLater(tools.execute('u', operation, card), throwsStateError);
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+    },
+  );
+
+  test(
+    'revising a pending automatic image creates only one item on confirmation',
+    () async {
+      final arguments = <String, dynamic>{
+        'name': 'Coffee',
+        'name_ar': 'قهوة',
+        'price_minor': 5000,
+      };
+      model.answer = () async => AssistantReply(
+        'Review',
+        AssistantOperation('create_item', arguments),
+      );
+      await cubit.enable();
+      await cubit.send(
+        'Add coffee for 50 EGP',
+        errorText: 'error',
+        arabic: false,
+      );
+      final oldIndex = cubit.state.messages.length - 1;
+      arguments['image_prompt'] = 'A red cup filled with coffee';
+      await cubit.send(
+        'Make the cup in the picture red',
+        errorText: 'error',
+        arabic: false,
+      );
+      expect(model.imagePrompts.last, 'A red cup filled with coffee');
+      await cubit.confirm(oldIndex, arabic: false);
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: false);
+      final items = await dependencies.itemRepository.getActiveItems('u');
+      expect(items, hasLength(1));
+      expect(items.single.priceMinor, 5000);
+      expect(items.single.imageUrl, startsWith('vault-media:'));
+    },
+  );
+
+  test(
+    'Arabic automatic-image receipt names the saved item and keeps Arabic Unicode',
+    () async {
+      model.answer = () async => AssistantReply(
+        'راجع',
+        AssistantOperation('create_item', {
+          'name': 'Coffee',
+          'name_ar': 'قهوة',
+          'price_minor': 5000,
+        }),
+      );
+      await cubit.enable();
+      await cubit.send(
+        'ضيف عنصر قهوة بخمسين جنيه',
+        errorText: 'خطأ',
+        arabic: true,
+      );
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: true);
+      expect(cubit.state.messages.last.text, startsWith('أضفت العنصر قهوة'));
+      expect(cubit.state.messages.last.text, contains('مع الصورة'));
+      expect(cubit.state.messages.last.text, isNot(contains('????')));
+      expect(
+        (await dependencies.itemRepository.getActiveItems('u')).single.imageUrl,
+        startsWith('vault-media:'),
+      );
+    },
+  );
 
   test(
     'no cloud call before opt-in; no write before confirmation; repeat taps save once',
@@ -464,9 +970,32 @@ void main() {
         isNull,
       );
       await cubit.confirm(cubit.state.messages.length - 1, arabic: false);
-      final saved = (await dependencies.itemRepository.getItem(item.id))!;
+      var saved = (await dependencies.itemRepository.getItem(item.id))!;
       expect(saved.priceMinor, 5000);
       expect(saved.imageUrl, startsWith('vault-media:'));
+      final firstImage = saved.imageUrl;
+      model.answer = () async => AssistantReply(
+        'Review replacement',
+        AssistantOperation('generate_item_image', {
+          'item_id': item.id,
+          'image_prompt': 'A red cup filled with coffee',
+        }),
+      );
+      await cubit.send('Change the cup to red', errorText: 'error');
+      expect(model.imagePrompts.last, 'A red cup filled with coffee');
+      expect(
+        (await dependencies.itemRepository.getItem(item.id))!.imageUrl,
+        firstImage,
+      );
+      await cubit.confirm(cubit.state.messages.length - 1, arabic: false);
+      saved = (await dependencies.itemRepository.getItem(item.id))!;
+      expect(saved.imageUrl, isNot(firstImage));
+      expect(saved.name, item.name);
+      expect(saved.priceMinor, item.priceMinor);
+      expect(
+        await dependencies.itemRepository.getActiveItems('u'),
+        hasLength(1),
+      );
       await cubit.send('a different picture', errorText: 'error');
       final pending = cubit.state.messages.length - 1;
       await dependencies.itemRepository.updateItem(

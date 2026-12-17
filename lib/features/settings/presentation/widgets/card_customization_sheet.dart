@@ -1,3 +1,4 @@
+import '../../../../core/widgets/common/keyboard_aware_padding.dart';
 import '../../../../core/theme/card_appearance_view.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_design_system.dart';
@@ -142,16 +143,9 @@ class _CardCustomizationSheetState extends State<CardCustomizationSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.s(context);
-    return AnimatedPadding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
+    return KeyboardAwarePadding(
+      constrainHeight: true,
       child: Container(
-        constraints: BoxConstraints(
-          maxHeight:
-              MediaQuery.sizeOf(context).height -
-              MediaQuery.viewInsetsOf(context).bottom,
-        ),
         decoration: BoxDecoration(
           color: context.fc.primarySurface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),

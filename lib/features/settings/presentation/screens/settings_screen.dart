@@ -290,6 +290,8 @@ class SettingsScreen extends StatelessWidget {
                 .isNotEmpty,
             onTap: () => context.push(AppRoutes.notifications),
           ),
+          _SettingsRow(icon: Icons.event_repeat_rounded, label: l['creditRepaymentTracking'],
+            onTap: () => context.push(AppRoutes.creditRepayments)),
           Divider(height: 1, color: context.fc.borderSubtle),
           _SettingsRow(
             icon: Icons.shield_outlined,

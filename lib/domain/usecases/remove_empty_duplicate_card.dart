@@ -44,6 +44,13 @@ class RemoveEmptyDuplicateCard {
           syncWithRemote: false,
         );
         if (rows.any((row) => row.cardId == card.id)) return false;
+        if (transactions is TransactionTrashRepository) {
+          final deleted = await (transactions as TransactionTrashRepository)
+              .getTrashedTransactions(userId);
+          if (deleted.any((row) => row.transaction.cardId == card.id)) {
+            return false;
+          }
+        }
         final plan = await _salary.getPlan(
           userId,
           cardId: card.id,

@@ -14,6 +14,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../domain/entities/recurring_item.dart';
 import '../utils/money_formatter.dart';
 import 'item_notification_background.dart';
+import '../../domain/entities/credit_repayment.dart';
+import '../../domain/repositories/credit_repayment_repository.dart';
 
 abstract interface class ItemNotifications {
   Stream<ItemNotificationAction> get actions;
@@ -29,7 +31,19 @@ abstract interface class ItemNotifications {
 }
 
 /// Bodies open the inbox; buttons and inline replies use the OS background callback.
-class ItemNotificationService implements ItemNotifications {
+class ItemNotificationService
+    implements ItemNotifications, CreditNotifications {
+  final _creditActions = StreamController<CreditNotificationAction>.broadcast();
+  CreditNotificationAction? _creditLaunch;
+  @override
+  Stream<CreditNotificationAction> get creditActions => _creditActions.stream;
+  @override
+  CreditNotificationAction? takeCreditLaunchAction() {
+    final value = _creditLaunch;
+    _creditLaunch = null;
+    return value;
+  }
+
   final Future<String?> Function(String reference)? resolveImage;
   final Future<Directory> Function() thumbnailDirectory;
   ItemNotificationService({
@@ -58,6 +72,20 @@ class ItemNotificationService implements ItemNotifications {
   void _response(NotificationResponse response, {bool launch = false}) {
     try {
       final payload = jsonDecode(response.payload ?? '') as Map;
+      if (payload['credit_tracking'] == true) {
+        final action = CreditNotificationAction(
+          payload['record'] as String,
+          response.actionId?.isNotEmpty == true
+              ? response.actionId!
+              : 'open_credit',
+        );
+        if (launch) {
+          _creditLaunch = action;
+        } else {
+          _creditActions.add(action);
+        }
+        return;
+      }
       final action = ItemNotificationAction(
         payload['occurrence'] as String,
         response.actionId?.isNotEmpty == true ? response.actionId! : 'open',
@@ -94,6 +122,28 @@ class ItemNotificationService implements ItemNotifications {
           requestBadgePermission: false,
           requestSoundPermission: false,
           notificationCategories: [
+            for (final ar in [true, false]) ...[
+              DarwinNotificationCategory(
+                ar ? 'credit_reminder_ar' : 'credit_reminder_en',
+                actions: [
+                  DarwinNotificationAction.plain(
+                    'credit_paid',
+                    ar ? 'تم السداد' : 'Mark paid',
+                  ),
+                ],
+              ),
+              DarwinNotificationCategory(
+                ar ? 'credit_question_ar' : 'credit_question_en',
+                actions: [
+                  DarwinNotificationAction.plain(
+                    'credit_yes',
+                    ar ? 'نعم، راجع السداد' : 'Yes, review repayment',
+                    options: {DarwinNotificationActionOption.foreground},
+                  ),
+                  DarwinNotificationAction.plain('credit_no', ar ? 'لا' : 'No'),
+                ],
+              ),
+            ],
             for (final ar in [true, false])
               DarwinNotificationCategory(
                 ar ? 'item_ar' : 'item_en',
@@ -268,6 +318,7 @@ class ItemNotificationService implements ItemNotifications {
     final pending = await _plugin.pendingNotificationRequests();
     final desired = {for (final o in occurrences) o.notificationId};
     for (final request in pending) {
+      if (request.id < 0) continue;
       if (!desired.contains(request.id)) await _plugin.cancel(request.id);
     }
     final existing = pending.map((e) => e.id).toSet();
@@ -356,5 +407,146 @@ class ItemNotificationService implements ItemNotifications {
   Future<void> cancelAll() async {
     await _initialize();
     if (_supported) await _plugin.cancelAll();
+  }
+
+  /// معرفات الكريدت سالبة، فلا تلغيها مصالحة تنبيهات العناصر ذات المعرفات الموجبة.
+  int _creditId(String value) =>
+      -1 -
+      (int.parse(
+        sha256.convert(utf8.encode(value)).toString().substring(0, 7),
+        radix: 16,
+      ));
+
+  /// تنبيه دوري واحد لكل حركة، وليس عددًا محدودًا من المواعيد ينتهي عند اليوم 55.
+  @override
+  Future<bool> reconcileCredit(
+    List<CreditNotificationSpec> desired, {
+    required bool arabic,
+  }) async {
+    await _initialize();
+    if (!_supported) return false;
+    final pending = await _plugin.pendingNotificationRequests();
+    final existing = {
+      for (final request in pending) request.id: request.payload,
+    };
+    final budget = defaultTargetPlatform == TargetPlatform.iOS
+        ? (64 - pending.where((p) => p.id >= 0).length).clamp(0, 64)
+        : 400;
+    var count = 0;
+    final scheduled = <int>{};
+    final used = <int>{};
+    final active = await _plugin.getActiveNotifications();
+    var limited = false;
+    for (final spec in desired) {
+      var id = _creditId(spec.id);
+      while (used.contains(id)) {
+        id--;
+      }
+      used.add(id);
+      final payload = jsonEncode({
+        'credit_tracking': true,
+        'record': spec.recordId,
+        'kind': spec.kind,
+        'signature': sha256
+            .convert(
+              utf8.encode(
+                '${spec.title}|${spec.body}|${spec.intervalDays}|${spec.estimatedDue?.millisecondsSinceEpoch}|$arabic',
+              ),
+            )
+            .toString(),
+      });
+      if (spec.kind == 'reminder' && count++ >= budget) {
+        limited = true;
+        continue;
+      }
+      scheduled.add(id);
+      final actions = spec.kind == 'reminder'
+          ? [
+              AndroidNotificationAction(
+                'credit_paid',
+                arabic ? 'تم السداد' : 'Mark paid',
+                cancelNotification: false,
+              ),
+            ]
+          : [
+              AndroidNotificationAction(
+                'credit_yes',
+                arabic ? 'نعم، راجع السداد' : 'Yes, review repayment',
+                showsUserInterface: true,
+                cancelNotification: false,
+              ),
+              AndroidNotificationAction(
+                'credit_no',
+                arabic ? 'لا' : 'No',
+                cancelNotification: false,
+              ),
+            ];
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'credit_repayments',
+          arabic ? 'متابعة سداد الكريدت' : 'Credit repayment tracking',
+          icon: 'ic_stat_floosy',
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+          onlyAlertOnce: spec.kind != 'reminder',
+          when: spec.estimatedDue?.millisecondsSinceEpoch,
+          showWhen: spec.estimatedDue != null,
+          usesChronometer: spec.estimatedDue != null,
+          chronometerCountDown: spec.estimatedDue != null,
+          actions: actions,
+          playSound: spec.kind == 'reminder' || spec.notifyNow,
+        ),
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier: spec.kind == 'reminder'
+              ? (arabic ? 'credit_reminder_ar' : 'credit_reminder_en')
+              : (arabic ? 'credit_question_ar' : 'credit_question_en'),
+          presentSound: spec.kind == 'reminder' || spec.notifyNow,
+        ),
+      );
+      if (spec.kind == 'reminder') {
+        if (existing[id] == payload) continue;
+        await _plugin.periodicallyShowWithDuration(
+          id,
+          spec.title,
+          spec.body,
+          Duration(days: spec.intervalDays),
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: payload,
+        );
+      } else if (spec.notifyNow ||
+          active.any((a) => a.id == id && a.payload != payload)) {
+        await _plugin.show(
+          id,
+          spec.title,
+          spec.body,
+          details,
+          payload: payload,
+        );
+      }
+    }
+    for (final id in {
+      ...pending.where((p) => p.id < 0).map((p) => p.id),
+      ...active.where((p) => p.id != null && p.id! < 0).map((p) => p.id!),
+    }) {
+      if (!scheduled.contains(id)) await _plugin.cancel(id);
+    }
+    return limited;
+  }
+
+  /// تسجيل الخروج يلغي تنبيهات الكريدت وحدها دون المساس بتنبيهات العناصر.
+  @override
+  Future<void> cancelCreditNotifications() async {
+    await _initialize();
+    if (!_supported) return;
+    final pending = await _plugin.pendingNotificationRequests();
+    final active = await _plugin.getActiveNotifications();
+    for (final id in {
+      ...pending.where((p) => p.id < 0).map((p) => p.id),
+      ...active.where((p) => p.id != null && p.id! < 0).map((p) => p.id!),
+    }) {
+      await _plugin.cancel(id);
+    }
   }
 }

@@ -85,6 +85,11 @@ class _ConfiguredSalaryCard extends StatelessWidget {
             _range(context, summary),
             style: const TextStyle(color: Colors.white60, fontSize: 11),
           ),
+          if (summary.salaryCandidateCount > 1)
+            Text(
+              l['salaryAmbiguousPayments'],
+              style: const TextStyle(color: Colors.amber, fontSize: 12),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [

@@ -5,6 +5,7 @@ import '../../../../domain/entities/card_resolution_result.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../domain/entities/transaction_model.dart';
 import '../../../../domain/repositories/transaction_repository.dart';
+import '../../../../domain/entities/trashed_transaction.dart';
 import '../../../../domain/entities/transaction_edit_policy.dart';
 
 class TransactionCommandState {
@@ -129,6 +130,28 @@ class TransactionCommandsCubit extends Cubit<TransactionCommandState> {
     final userId = _userId();
     if (userId == null) return;
     await _execute(() => _delete(userId: userId, transactionId: transactionId));
+  }
+
+  Future<List<TrashedTransaction>> getTrashedTransactions() {
+    final user = _userId();
+    if (user == null) throw StateError('Sign in first');
+    return (_repository as TransactionTrashRepository).getTrashedTransactions(
+      user,
+    );
+  }
+
+  Future<void> restoreTransaction(String id) async {
+    final user = _userId();
+    if (user == null) throw StateError('Sign in first');
+    await _execute(() => _delete.restore(userId: user, transactionId: id));
+  }
+
+  Future<void> permanentlyDeleteTransaction(String id) async {
+    final user = _userId();
+    if (user == null) throw StateError('Sign in first');
+    await _execute(
+      () => _delete.deletePermanently(userId: user, transactionId: id),
+    );
   }
 
   Future<List<Transaction>> getTransactionsByRange({
