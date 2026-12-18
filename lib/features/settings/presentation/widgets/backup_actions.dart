@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/app_runtime.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/repositories/backup_repository.dart';
+import 'settings_tile.dart';
 
 class BackupActions extends StatefulWidget {
   const BackupActions({super.key});
@@ -140,27 +141,29 @@ class _BackupActionsState extends State<BackupActions> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      ListTile(
-        leading: const Icon(Icons.backup_outlined),
-        title: Text(_text('نسخ احتياطي', 'Create backup')),
-        subtitle: Text(
-          _text(
-            'ملف مشفّر بكلمة مرور تختارها',
-            'An encrypted file with your own password',
+      SettingsCard(
+        children: [
+          SettingsTile(
+            icon: Icons.backup_outlined,
+            label: _text('نسخ احتياطي', 'Create backup'),
+            subtitle: _text(
+              'ملف مشفّر بكلمة مرور تختارها',
+              'An encrypted file with your own password',
+            ),
+            enabled: !_busy,
+            onTap: () => _run(false),
           ),
-        ),
-        onTap: _busy ? null : () => _run(false),
-      ),
-      ListTile(
-        leading: const Icon(Icons.restore_outlined),
-        title: Text(_text('استعادة نسخة احتياطية', 'Restore backup')),
-        subtitle: Text(
-          _text(
-            'اختر الملف وأدخل كلمة مرور النسخة',
-            'Choose a file and enter its backup password',
+          SettingsTile(
+            icon: Icons.restore_outlined,
+            label: _text('استعادة نسخة احتياطية', 'Restore backup'),
+            subtitle: _text(
+              'اختر الملف وأدخل كلمة مرور النسخة',
+              'Choose a file and enter its backup password',
+            ),
+            enabled: !_busy,
+            onTap: () => _run(true),
           ),
-        ),
-        onTap: _busy ? null : () => _run(true),
+        ],
       ),
       if (_busy)
         const Padding(

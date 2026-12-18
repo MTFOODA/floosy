@@ -2,6 +2,7 @@ import '../widgets/change_password_dialog.dart';
 import '../widgets/local_privacy_dialog.dart';
 import '../widgets/bank_mappings_sheet.dart';
 import '../widgets/backup_actions.dart';
+import '../widgets/settings_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'ios_bank_messages_screen.dart';
@@ -37,7 +38,7 @@ class SettingsScreen extends StatelessWidget {
         child: SingleChildScrollView(
           padding: FloosyDesign.horizontalPadding(
             context,
-          ).copyWith(top: 16, bottom: 24),
+          ).copyWith(top: 16, bottom: 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -58,16 +59,19 @@ class SettingsScreen extends StatelessWidget {
               ],
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
                 const SizedBox(height: 20),
-                ListTile(
-                  leading: const Icon(Icons.sms_outlined),
-                  title: Text(l['iosSmsTitle']),
-                  subtitle: Text(l['iosSmsSettingsHint']),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const IosBankMessagesScreen(),
+                SettingsCard(
+                  children: [
+                    SettingsTile(
+                      icon: Icons.sms_outlined,
+                      label: l['iosSmsTitle'],
+                      subtitle: l['iosSmsSettingsHint'],
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const IosBankMessagesScreen(),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
               const SizedBox(height: 28),
@@ -174,150 +178,124 @@ class SettingsScreen extends StatelessWidget {
     AppLocalizations l,
   ) {
     final isDark = themeMode == ThemeMode.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: context.fc.primarySurface,
-        borderRadius: BorderRadius.circular(FloosyDesign.radiusMedium),
-        border: Border.all(color: context.fc.borderSubtle),
-      ),
-      child: Column(
-        children: [
-          if (context.watch<AuthCubit>().state.userId case final String userId)
-            Material(
-              type: MaterialType.transparency,
-              child: SwitchListTile(
-                secondary: const Icon(Icons.fingerprint),
-                title: Text(l['biometricLock']),
-                value:
-                    context.watch<AppLockCubit>().state.enabled.value ?? false,
-                onChanged: (enabled) async {
-                  final ok = await context.read<AppLockCubit>().setEnabled(
-                    userId,
-                    enabled,
-                    l['biometricReason'],
+    return SettingsCard(
+      children: [
+        if (context.watch<AuthCubit>().state.userId case final String userId)
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              secondary: const Icon(Icons.fingerprint),
+              title: Text(l['biometricLock']),
+              value: context.watch<AppLockCubit>().state.enabled.value ?? false,
+              onChanged: (enabled) async {
+                final ok = await context.read<AppLockCubit>().setEnabled(
+                  userId,
+                  enabled,
+                  l['biometricReason'],
+                );
+                if (!context.mounted) return;
+                if (ok) {
+                  context.read<AppLockCubit>().markVerified(userId);
+                }
+                context.read<AppLockCubit>().reloadEnabled();
+                if (!ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l['biometricUnavailable'])),
                   );
-                  if (!context.mounted) return;
-                  if (ok) {
-                    context.read<AppLockCubit>().markVerified(userId);
-                  }
-                  context.read<AppLockCubit>().reloadEnabled();
-                  if (!ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l['biometricUnavailable'])),
-                    );
-                  }
-                },
-              ),
-            ),
-          _SettingsRow(
-            icon: Icons.receipt_long_outlined,
-            label: l['manageItems'],
-            onTap: () => GoRouter.of(context).push(AppRoutes.items),
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.account_balance_outlined,
-            label: l['investmentsTitle'],
-            onTap: () => GoRouter.of(context).push(AppRoutes.investments),
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.dark_mode_outlined,
-            label: l['theme'],
-            trailing: Switch(
-              value: isDark,
-              onChanged: (dark) => context.read<ThemeModeCubit>().setThemeMode(
-                dark ? ThemeMode.dark : ThemeMode.light,
-              ),
-              activeThumbColor: FloosyDesign.primaryPurple,
+                }
+              },
             ),
           ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.language_rounded,
-            label: l['language'],
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: context.fc.elevatedSurface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                l.isArabic ? 'العربية' : 'English',
-                style: TextStyle(fontSize: 13, color: context.fc.textSecondary),
-              ),
+        SettingsTile(
+          icon: Icons.receipt_long_outlined,
+          label: l['manageItems'],
+          onTap: () => GoRouter.of(context).push(AppRoutes.items),
+        ),
+        SettingsTile(
+          icon: Icons.account_balance_outlined,
+          label: l['investmentsTitle'],
+          onTap: () => GoRouter.of(context).push(AppRoutes.investments),
+        ),
+        SettingsTile(
+          icon: Icons.dark_mode_outlined,
+          label: l['theme'],
+          trailing: Switch(
+            value: isDark,
+            onChanged: (dark) => context.read<ThemeModeCubit>().setThemeMode(
+              dark ? ThemeMode.dark : ThemeMode.light,
             ),
-            onTap: () => showLanguageDialog(context, l),
+            activeThumbColor: FloosyDesign.primaryPurple,
           ),
-        ],
-      ),
+        ),
+        SettingsTile(
+          icon: Icons.language_rounded,
+          label: l['language'],
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: context.fc.elevatedSurface,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              l.isArabic ? 'العربية' : 'English',
+              style: TextStyle(fontSize: 13, color: context.fc.textSecondary),
+            ),
+          ),
+          onTap: () => showLanguageDialog(context, l),
+        ),
+      ],
     );
   }
 
   Widget _buildAccountCard(BuildContext context, AppLocalizations l) {
-    return Container(
-      decoration: BoxDecoration(
-        color: context.fc.primarySurface,
-        borderRadius: BorderRadius.circular(FloosyDesign.radiusMedium),
-        border: Border.all(color: context.fc.borderSubtle),
-      ),
-      child: Column(
-        children: [
-          _SettingsRow(
-            icon: Icons.account_balance_outlined,
-            label: l['bankMappings'],
-            onTap: () => _showBankMappingsSheet(context, l),
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.lock_outline_rounded,
-            label: l['changePassword'],
-            onTap: () async {
-              final changed = await showDialog<bool>(
-                context: context,
-                barrierDismissible: false,
-                builder: (_) => const ChangePasswordDialog(),
-              );
-              if (changed == true && context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(l['passwordChanged'])));
-              }
-            },
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.notifications_outlined,
-            label: l['notifications'],
-            alert: context
-                .watch<RecurringItemsCubit>()
-                .state
-                .pending
-                .isNotEmpty,
-            onTap: () => context.push(AppRoutes.notifications),
-          ),
-          _SettingsRow(
-            icon: Icons.event_repeat_rounded,
-            label: l['creditRepaymentTracking'],
-            onTap: () => context.push(AppRoutes.creditRepayments),
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.shield_outlined,
-            label: l['privacySecurity'],
-            onTap: () => showLocalPrivacyDialog(context),
-          ),
-          Divider(height: 1, color: context.fc.borderSubtle),
-          _SettingsRow(
-            icon: Icons.credit_card_rounded,
-            label: l['detectedCards'],
-            onTap: () {
-              logInfo('NAV_TARGET_ROUTE ${AppRoutes.detectedCards}');
-              GoRouter.of(context).push(AppRoutes.detectedCards);
-            },
-          ),
-        ],
-      ),
+    return SettingsCard(
+      children: [
+        SettingsTile(
+          icon: Icons.account_balance_outlined,
+          label: l['bankMappings'],
+          onTap: () => _showBankMappingsSheet(context, l),
+        ),
+        SettingsTile(
+          icon: Icons.lock_outline_rounded,
+          label: l['changePassword'],
+          onTap: () async {
+            final changed = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => const ChangePasswordDialog(),
+            );
+            if (changed == true && context.mounted) {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(l['passwordChanged'])));
+            }
+          },
+        ),
+        SettingsTile(
+          icon: Icons.notifications_outlined,
+          label: l['notifications'],
+          alert: context.watch<RecurringItemsCubit>().state.pending.isNotEmpty,
+          onTap: () => context.push(AppRoutes.notifications),
+        ),
+        SettingsTile(
+          icon: Icons.event_repeat_rounded,
+          label: l['creditRepaymentTracking'],
+          onTap: () => context.push(AppRoutes.creditRepayments),
+        ),
+        SettingsTile(
+          icon: Icons.shield_outlined,
+          label: l['privacySecurity'],
+          onTap: () => showLocalPrivacyDialog(context),
+        ),
+        SettingsTile(
+          icon: Icons.credit_card_rounded,
+          label: l['detectedCards'],
+          onTap: () {
+            logInfo('NAV_TARGET_ROUTE ${AppRoutes.detectedCards}');
+            GoRouter.of(context).push(AppRoutes.detectedCards);
+          },
+        ),
+      ],
     );
   }
 
@@ -359,72 +337,6 @@ class SettingsScreen extends StatelessWidget {
               color: FloosyDesign.negative,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool alert;
-  const _SettingsRow({
-    required this.icon,
-    required this.label,
-    this.trailing,
-    this.onTap,
-    this.alert = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(FloosyDesign.radiusMedium),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 70),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: context.fc.elevatedSurface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Badge(
-                  isLabelVisible: alert,
-                  backgroundColor: Colors.red,
-                  child: Icon(icon, size: 21, color: context.fc.textSecondary),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: context.fc.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            if (trailing != null) trailing!,
-            if (onTap != null && trailing == null)
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
-                color: context.fc.textMuted,
-              ),
-          ],
         ),
       ),
     );
