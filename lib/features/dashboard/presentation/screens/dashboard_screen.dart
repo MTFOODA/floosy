@@ -24,6 +24,7 @@ import '../../../items/presentation/widgets/item_photo_card.dart';
 import '../../../items/presentation/widgets/item_management_actions.dart';
 import '../../../items/presentation/cubit/recurring_items_cubit.dart';
 import '../../../../core/widgets/common/finance_panel.dart';
+import '../../../../core/widgets/common/home_section.dart';
 import '../../../../routing/app_routes.dart';
 import '../widgets/card_selector_section.dart';
 import '../widgets/salary_cycle_card.dart';
@@ -169,9 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(height: 14),
                 ],
                 _buildSummaryCards(summaryAsync, l),
-                const SizedBox(height: 24),
                 const InvestmentHomeSection(),
-                const SizedBox(height: 24),
                 _buildItemsSection(itemsAsync, l),
               ],
             ),
@@ -770,56 +769,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Widget _buildItemsSection(LoadState? itemsAsync, AppLocalizations l) {
-    final items = itemsAsync?.value ?? [];
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(l['myItems'], style: context.fc.sectionTitle)),
-            const SizedBox(width: 12),
-            GestureDetector(
-              onTap: () {
-                logInfo('NAV_TARGET_ROUTE ${AppRoutes.items}');
-                context.push(AppRoutes.items);
-              },
-              child: Text(
-                l['seeAll'],
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: FloosyDesign.brightPurple,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (itemsAsync?.isLoading == true)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: CircularProgressIndicator(),
-          )
-        else if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              l['noItems'],
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.fc.textMuted),
-            ),
-          )
-        else
-          ItemPhotoGrid(
-            items: items.take(4).cast<Item>().toList(),
-            schedules: context.watch<RecurringItemsCubit>().state.schedules,
-            onTap: (item) {
-              if (item.isActive) _purchaseItem(item);
-            },
-            onLongPress: (item) => showItemActions(context, item),
-            purchasingId: _purchasingItemId,
-          ),
-      ],
+  Widget _buildItemsSection(
+    LoadState<List<Item>>? itemsAsync,
+    AppLocalizations l,
+  ) {
+    final items = itemsAsync?.value ?? const <Item>[];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return HomeSection(
+      title: l['myItems'],
+      onSeeAll: () => context.push(AppRoutes.items),
+      child: ItemPhotoGrid(
+        items: items.take(4).toList(),
+        schedules: context.watch<RecurringItemsCubit>().state.schedules,
+        onTap: (item) {
+          if (item.isActive) _purchaseItem(item);
+        },
+        onLongPress: (item) => showItemActions(context, item),
+        purchasingId: _purchasingItemId,
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_design_system.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../core/widgets/common/home_section.dart';
 import '../../../../domain/entities/investment.dart';
 import '../../../../routing/app_routes.dart';
 import '../../../dashboard/presentation/cubit/finance_cubit.dart';
@@ -144,123 +145,100 @@ class InvestmentHomeSection extends StatelessWidget {
             const InvestmentSnapshot();
     final card = context.watch<FinanceCubit>().state.value?.card;
     final plans = snapshot.forCard(card?.id);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l['investmentsTitle'],
-                style: context.fc.sectionTitle,
-              ),
-            ),
-            TextButton(
-              onPressed: () => context.push(AppRoutes.investments),
-              child: Text(l['seeAll']),
-            ),
-          ],
-        ),
-        if (plans.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Text(
-              l['investmentHomeEmpty'],
-              style: TextStyle(color: context.fc.textMuted),
-            ),
-          ),
-        if (plans.isNotEmpty)
-          SizedBox(
-            height: 188,
-            child: ListView.separated(
-              key: const ValueKey('investment-home-list'),
-              scrollDirection: Axis.horizontal,
-              itemCount: plans.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, index) {
-                final p = plans[index];
-                final next = snapshot.returns
-                    .where((r) => r.planId == p.id && r.status == 'pending')
-                    .firstOrNull;
-                return SizedBox(
-                  width: 244,
-                  child: Material(
-                    color: context.fc.cardSurface,
-                    borderRadius: BorderRadius.circular(22),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => context.push(AppRoutes.investments),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+    if (plans.isEmpty) return const SizedBox.shrink();
+    return HomeSection(
+      title: l['investmentsTitle'],
+      onSeeAll: () => context.push(AppRoutes.investments),
+      child: SizedBox(
+        height: 188,
+        child: ListView.separated(
+          key: const ValueKey('investment-home-list'),
+          scrollDirection: Axis.horizontal,
+          itemCount: plans.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final p = plans[index];
+            final next = snapshot.returns
+                .where((r) => r.planId == p.id && r.status == 'pending')
+                .firstOrNull;
+            return SizedBox(
+              width: 244,
+              child: Material(
+                color: context.fc.cardSurface,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => context.push(AppRoutes.investments),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                FinanceEmblem(
-                                  investment: true,
-                                  size: 40,
-                                  deposit: p.kind == InvestmentKind.deposit,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    p.displayName(l.isArabic),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: context.fc.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            FinanceEmblem(
+                              investment: true,
+                              size: 40,
+                              deposit: p.kind == InvestmentKind.deposit,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              l['investmentExpectedReturn'],
-                              style: TextStyle(
-                                color: context.fc.textMuted,
-                                fontSize: 11,
-                              ),
-                            ),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
+                            const SizedBox(width: 12),
+                            Expanded(
                               child: Text(
-                                formatMoney(
-                                  p.returnMinor,
-                                  symbol: l.currencySymbol('EGP'),
+                                p.displayName(l.isArabic),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: context.fc.textPrimary,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                style: const TextStyle(
-                                  color: FloosyDesign.positive,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              next == null
-                                  ? l['investmentNothingDue']
-                                  : '${l['investmentUpcoming']}: ${next.due.toLocal().year}/${next.due.toLocal().month}/${next.due.toLocal().day}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.fc.textSecondary,
-                                fontSize: 11,
                               ),
                             ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 12),
+                        Text(
+                          l['investmentExpectedReturn'],
+                          style: TextStyle(
+                            color: context.fc.textMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            formatMoney(
+                              p.returnMinor,
+                              symbol: l.currencySymbol('EGP'),
+                            ),
+                            style: const TextStyle(
+                              color: FloosyDesign.positive,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          next == null
+                              ? l['investmentNothingDue']
+                              : '${l['investmentUpcoming']}: ${next.due.toLocal().year}/${next.due.toLocal().month}/${next.due.toLocal().day}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.fc.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-      ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
