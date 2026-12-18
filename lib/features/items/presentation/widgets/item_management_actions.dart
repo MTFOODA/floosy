@@ -7,6 +7,7 @@ import '../../../../domain/entities/recurring_item.dart';
 import '../../../../domain/usecases/save_item.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../cubit/items_cubit.dart';
+import '../../../dashboard/presentation/cubit/finance_cubit.dart';
 import '../cubit/recurring_items_cubit.dart';
 import 'item_editor_dialog.dart';
 
@@ -24,6 +25,7 @@ Future<void> showItemEditor(BuildContext context, [Item? existing]) async {
     builder: (_) => ItemEditorDialog(
       existing: existing,
       existingSchedule: plan,
+      initialCardId: context.read<FinanceCubit>().state.value?.card?.id,
       requestReminderPermission: recurring.repository?.requestPermission,
     ),
   );
@@ -50,7 +52,9 @@ Future<void> showItemEditor(BuildContext context, [Item? existing]) async {
           revision: const Uuid().v4(),
           enabled: d.enabled,
           mutedUntil: plan?.mutedUntil,
-          timeZone: plan?.timeZone ?? await repository.deviceTimeZone(),
+          timeZone: plan != null && !plan.revision.startsWith('item-card-')
+              ? plan.timeZone
+              : await repository.deviceTimeZone(),
           cardId: d.cardId ?? '',
           startDate: d.startDate,
           hour: d.time.hour,

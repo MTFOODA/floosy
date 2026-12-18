@@ -10,6 +10,17 @@ class ItemCalendarRangeException implements Exception {}
 /// The start date is a wall-clock date in [timeZone], not a UTC instant.
 /// Month/year calculations always use the original day to avoid month-end drift.
 class RecurringItem {
+  factory RecurringItem.cardAssignment(String itemId, String cardId) =>
+      RecurringItem(
+        itemId: itemId,
+        cardId: cardId,
+        revision: 'item-card-$itemId',
+        timeZone: 'UTC',
+        startDate: DateTime(2000, 1, 1),
+        hour: 8,
+        minute: 0,
+        enabled: false,
+      );
   final String itemId, revision, timeZone, cardId;
   final DateTime startDate;
   final int hour, minute;

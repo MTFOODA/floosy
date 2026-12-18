@@ -1,3 +1,6 @@
+import 'package:floosy/domain/entities/recurring_item.dart';
+import 'support/inert_finance_cubit.dart';
+import 'package:floosy/domain/entities/detected_card_model.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
@@ -20,6 +23,7 @@ import 'package:floosy/features/items/presentation/cubit/recurring_items_cubit.d
 import 'package:floosy/features/items/presentation/screens/items_screen.dart';
 import 'package:floosy/features/items/presentation/widgets/item_photo_card.dart';
 import 'package:floosy/theme/app_theme.dart';
+import 'package:floosy/domain/usecases/load_finances.dart';
 
 final _locales = <String, AppLocalizations>{};
 
@@ -153,6 +157,68 @@ void main() {
       isActive: false,
     ),
   ];
+  testWidgets(
+    'changing selected card immediately changes the item list; legacy items have a separate view',
+    (tester) async {
+      final auth = AuthCubit(_Account());
+      final repository = _Items()..values = samples.take(3).toList();
+      final items = ItemsCubit(repository, _Queries(), () => 'u', () {});
+      items.clear(ItemsSnapshot(all: repository.values));
+      final a = DetectedCard(
+        id: 'a',
+        userId: 'u',
+        last4: '1234',
+        bankName: 'CIB',
+      );
+      final b = DetectedCard(
+        id: 'b',
+        userId: 'u',
+        last4: '1234',
+        bankName: 'NBE',
+      );
+      final finance = inertFinance(card: a);
+      final recurring = RecurringItemsCubit(
+        null,
+        () => 'u',
+        () => false,
+        () {},
+      );
+      recurring.applyCommittedSchedule(
+        RecurringItem.cardAssignment(samples[0].id, a.id),
+      );
+      recurring.applyCommittedSchedule(
+        RecurringItem.cardAssignment(samples[1].id, b.id),
+      );
+      addTearDown(auth.close);
+      addTearDown(items.close);
+      addTearDown(recurring.close);
+      addTearDown(finance.close);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: auth),
+            BlocProvider.value(value: items),
+            BlocProvider.value(value: finance),
+            BlocProvider.value(value: recurring),
+          ],
+          child: _app(const ItemsScreen(), language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(samples[0].name), findsOneWidget);
+      expect(find.text(samples[1].name), findsNothing);
+      finance.clear(FinanceSnapshot.empty().withCard(b));
+      await tester.pumpAndSettle();
+      expect(find.text(samples[0].name), findsNothing);
+      expect(find.text(samples[1].name), findsOneWidget);
+      await tester.tap(find.byTooltip(_locales['en']!['itemsUnassigned']));
+      await tester.pumpAndSettle();
+      expect(find.text(samples[2].name), findsOneWidget);
+      expect(find.text(samples[1].name), findsNothing);
+      expect(repository.values, hasLength(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final language in ['ar', 'en']) {
     testWidgets(
       'photo grid uses two columns and separates long press from purchase in $language',
@@ -203,11 +269,27 @@ void main() {
       final auth = AuthCubit(_Account());
       final items = ItemsCubit(repository, _Queries(), () => 'u', () {});
       items.clear(ItemsSnapshot(all: repository.values));
+      final finance = inertFinance(
+        card: DetectedCard(id: 'card-a', userId: 'u', last4: '1234'),
+      );
+      addTearDown(finance.close);
       final recurring = RecurringItemsCubit(
         null,
         () => 'u',
         () => false,
         () {},
+      );
+      recurring.applyCommittedSchedule(
+        RecurringItem(
+          itemId: samples.first.id,
+          revision: 'r',
+          timeZone: 'UTC',
+          cardId: 'card-a',
+          startDate: DateTime(2026),
+          hour: 8,
+          minute: 0,
+          enabled: false,
+        ),
       );
       addTearDown(auth.close);
       addTearDown(items.close);
@@ -218,6 +300,7 @@ void main() {
             BlocProvider.value(value: auth),
             BlocProvider.value(value: items),
             BlocProvider.value(value: recurring),
+            BlocProvider.value(value: finance),
           ],
           child: _app(const ItemsScreen(), language: 'en'),
         ),

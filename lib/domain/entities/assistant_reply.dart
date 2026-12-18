@@ -1,4 +1,5 @@
 import 'item_model.dart';
+import 'recurring_item.dart';
 
 /// The model proposes operations. Only the app can validate and execute them.
 class AssistantReply {
@@ -59,10 +60,12 @@ class AssistantClarification implements Exception {
 class AssistantExecutionReceipt {
   final String arabic, english;
   final Item? committedItem;
+  final RecurringItem? committedSchedule;
   const AssistantExecutionReceipt(
     this.arabic,
     this.english, {
     this.committedItem,
+    this.committedSchedule,
   });
   String message(bool ar) => ar ? arabic : english;
 }

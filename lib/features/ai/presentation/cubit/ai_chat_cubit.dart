@@ -3,6 +3,7 @@ import '../../../../domain/repositories/app_preferences_repository.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../domain/repositories/assistant_history_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../domain/entities/recurring_item.dart';
 import '../../../../domain/entities/assistant_reply.dart';
 import '../../../../domain/entities/assistant_language.dart';
 import '../../../../domain/entities/detected_card_model.dart';
@@ -161,6 +162,7 @@ class AIChatCubit extends Cubit<FinancialChatState> {
   final DetectedCard? Function() _selectedCard;
   final void Function() _onChanged;
   final void Function(Item)? _onItemCommitted;
+  final void Function(RecurringItem)? _onScheduleCommitted;
   int _generation = 0;
   final AssistantHistoryRepository? _history;
   final AppPreferencesRepository? _preferences;
@@ -180,9 +182,11 @@ class AIChatCubit extends Cubit<FinancialChatState> {
     this._selectedCard,
     this._onChanged, {
     void Function(Item)? onItemCommitted,
+    void Function(RecurringItem)? onScheduleCommitted,
     AssistantHistoryRepository? history,
     AppPreferencesRepository? preferences,
-  }) : _onItemCommitted = onItemCommitted,
+  }) : _onScheduleCommitted = onScheduleCommitted,
+       _onItemCommitted = onItemCommitted,
        _history = history,
        _preferences = preferences,
        super(const FinancialChatState());
@@ -797,6 +801,8 @@ class AIChatCubit extends Cubit<FinancialChatState> {
       saved = true;
       if (!_active(generation, user)) return;
       final item = receipt?.committedItem;
+      final schedule = receipt?.committedSchedule;
+      if (schedule != null) _onScheduleCommitted?.call(schedule);
       if (item != null) _onItemCommitted?.call(item);
       _onChanged();
     } catch (error) {

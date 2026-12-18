@@ -304,16 +304,38 @@ class AssistantTools {
 
   /// آخر عشر حركات مؤكدة من المخزن المحلي؛ لا نرسل رسائل البنك أو أرقام البطاقات.
   Future<List<Map<String, dynamic>>> recentTransactions(String user) async {
-    final rows = await transactions.getTransactions(userId: user, syncWithRemote: false, limit: 1000000);
+    final rows = await transactions.getTransactions(
+      userId: user,
+      syncWithRemote: false,
+      limit: 1000000,
+    );
     _owner(user);
-    final confirmed = rows.where((row) => row.userId == user && row.status == TransactionStatus.confirmed).toList()
-      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
-    return confirmed.take(10).map((row) => <String, dynamic>{
-      'date': row.transactionDate.toLocal().toIso8601String(),
-      'type': row.type.name, 'amount_minor': row.amountMinor, 'currency': row.currency,
-      'label': row.displayDescription(arabic: false) ?? row.notes ?? '',
-      'label_ar': row.displayDescription(arabic: true) ?? row.notesAr ?? row.notes ?? '',
-    }).toList();
+    final confirmed =
+        rows
+            .where(
+              (row) =>
+                  row.userId == user &&
+                  row.status == TransactionStatus.confirmed,
+            )
+            .toList()
+          ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+    return confirmed
+        .take(10)
+        .map(
+          (row) => <String, dynamic>{
+            'date': row.transactionDate.toLocal().toIso8601String(),
+            'type': row.type.name,
+            'amount_minor': row.amountMinor,
+            'currency': row.currency,
+            'label': row.displayDescription(arabic: false) ?? row.notes ?? '',
+            'label_ar':
+                row.displayDescription(arabic: true) ??
+                row.notesAr ??
+                row.notes ??
+                '',
+          },
+        )
+        .toList();
   }
 
   /// Reject malformed/unsupported writes before presenting a confirmation.
@@ -426,6 +448,11 @@ class AssistantTools {
         }
       case 'create_item':
         string('name', 80);
+        if (card != null &&
+            (card.userId != user ||
+                await cards.getCardById(user, card.id) == null)) {
+          throw const FormatException('Select an available card for this item');
+        }
         if (a.containsKey('name_ar')) string('name_ar', 80);
         number('price_minor', 1, 100000000000);
         if (a.containsKey('image_prompt')) string('image_prompt', 800);
@@ -542,11 +569,17 @@ class AssistantTools {
           name: a['name'] as String,
           nameAr: a['name_ar'] as String?,
           priceMinor: a['price_minor'] as int,
+          cardId: card?.id,
         );
+        RecurringItem? assignment;
+        if (card != null) {
+          assignment = RecurringItem.cardAssignment(saved.id, card.id);
+        }
         return AssistantExecutionReceipt(
           'أضفت العنصر ${a['name_ar'] ?? a['name']} بسعر ${value(a['price_minor'] as int, true)} مع الصورة. لم أضف مصروفًا.',
           'Added item ${a['name']} at ${value(a['price_minor'] as int, false)} with its image. No spending was recorded.',
           committedItem: saved,
+          committedSchedule: assignment,
         );
       case 'generate_item_image':
         if (image == null) throw StateError('Generate the image preview first');

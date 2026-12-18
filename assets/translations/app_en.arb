@@ -1,4 +1,9 @@
 {
+  "itemsUnassigned": "Items without an assigned card",
+  "salaryPredictedPayday": "Expected payday",
+  "salaryCalendarEstimate": "Unannounced holidays are estimates",
+  "salaryLearnedCycle": "The cycle starts from the detected actual salary date, even when it differs from the configured payday.",
+  "salaryEgyptCalendarHint": "Automatically follows Egypt’s calendar and Friday/Saturday weekends, and learns from your actual salary dates. The cycle starts when salary is detected.",
   "salaryPaymentPolicy": "Salary payment policy",
   "salaryFixedDay": "Fixed day each month",
   "salaryDateRange": "Payment date range",

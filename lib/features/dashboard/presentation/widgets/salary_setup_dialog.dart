@@ -221,28 +221,8 @@ class _SalarySetupDialogState extends State<_SalarySetupDialog> {
                           ? null
                           : (value) => setState(() => _endDay = value ?? 5),
                     ),
-                  ] else ...[
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      key: const ValueKey('salary-early-days'),
-                      controller: _early,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: l['salaryEarlyDays'],
-                        helperText: l['salaryEarlyDaysHint'],
-                        helperMaxLines: 4,
-                      ),
-                      validator: (value) {
-                        final days = int.tryParse(
-                          normalizeMoneyDigits(value ?? ''),
-                        );
-                        return days == null || days < 0 || days > 14
-                            ? l['salaryInvalidEarlyDays']
-                            : null;
-                      },
-                    ),
                   ],
+                  Text(l['salaryEgyptCalendarHint']),
                   const SizedBox(height: 12),
                   TextFormField(
                     key: const ValueKey('salary-amount-tolerance'),

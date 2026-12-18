@@ -22,7 +22,9 @@ class ItemScheduleDraft {
         ...?value?.weekdays,
         if (value == null) ...{1, 2, 3, 4, 5, 6, 7},
       },
-      startDate = value?.startDate ?? DateTime.now(),
+      startDate = value?.revision.startsWith('item-card-') == true
+          ? DateTime.now()
+          : value?.startDate ?? DateTime.now(),
       time = TimeOfDay(hour: value?.hour ?? 8, minute: value?.minute ?? 0),
       cardId = value?.cardId,
       payWithCash = value?.payWithCash ?? true;
@@ -52,6 +54,25 @@ class _ItemScheduleFormState extends State<ItemScheduleForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(height: 32),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          initialValue: validCard ? d.cardId : null,
+          decoration: InputDecoration(
+            labelText: t('مصدر الدفع', 'Payment source'),
+          ),
+          items: [
+            for (final card in cards)
+              DropdownMenuItem(
+                value: card.id,
+                child: Text(
+                  '${card.bankName ?? ''} • ${card.last4}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (v) => setState(() => d.cardId = v),
+        ),
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           title: Text(t('تكرار تلقائي وتنبيه', 'Repeat and remind')),
@@ -189,25 +210,6 @@ class _ItemScheduleFormState extends State<ItemScheduleForm> {
                     },
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: validCard ? d.cardId : null,
-                    decoration: InputDecoration(
-                      labelText: t('مصدر الدفع', 'Payment source'),
-                    ),
-                    items: [
-                      for (final card in cards)
-                        DropdownMenuItem(
-                          value: card.id,
-                          child: Text(
-                            '${card.bankName ?? ''} • ${card.last4}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => d.cardId = v),
-                  ),
                   const SizedBox(height: 12),
                   SegmentedButton<bool>(
                     segments: [

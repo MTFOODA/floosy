@@ -1,3 +1,5 @@
+import '../../domain/entities/egypt_work_calendar.dart';
+import '../../domain/usecases/resolve_salary_cycle.dart';
 import '../../domain/entities/salary_plan.dart';
 import '../../domain/entities/transaction_model.dart';
 import '../../domain/repositories/salary_plan_repository.dart';
@@ -20,13 +22,15 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
   final TransactionRepository _transactions;
   final SmsMessageLocalDataSource _messages;
   final MoneyLocalDataSource _money;
+  final Future<EgyptWorkCalendar> Function()? calendar;
 
   LocalSalaryPlanRepository(
     this._records,
     this._transactions,
     this._messages,
-    this._money,
-  );
+    this._money, {
+    this.calendar,
+  });
 
   @override
   Future<SalaryPlan?> getPlan(
@@ -108,28 +112,18 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
   }) async {
     final at = reference ?? DateTime.now();
     final active = await getPlan(userId, cardId: cardId);
-    final configuredStart = active == null
-        ? null
-        : _cycleStart(at, active.cycleStartDay);
-    final plan = configuredStart == null
-        ? null
-        : await _planForCycle(userId, cardId, configuredStart, active!);
-    // Months before the user first configured a plan keep their transaction
-    // evidence, but are not retroactively assigned today's salary settings.
-    final start = plan == null
-        ? DateTime(at.year, at.month, 1)
-        : _cycleStart(at, plan.cycleStartDay);
-    final end = plan == null
-        ? DateTime(start.year, start.month + 1, 1)
-        : _nextCycleStart(start, plan.cycleStartDay);
+    final history = (await _records.list(
+      _historyKind,
+      userId: userId,
+    )).map(SalaryPlan.fromJson).where((p) => p.cardId == cardId).toList();
     final transactions = await _transactions.getTransactionsByRange(
       userId: userId,
-      startDateTime: plan?.paymentWindowStart(start) ?? start,
-      endDateTime: end.subtract(const Duration(microseconds: 1)),
+      startDateTime: DateTime(at.year, at.month - 8, 1),
+      endDateTime: DateTime(at.year, at.month + 2, 1),
       syncWithRemote: false,
       limit: 10000,
     );
-    final linked = plan?.autoDetectSalary == true
+    final linked = active?.autoDetectSalary == true
         ? await _messages.linkedMessages(userId)
         : const [];
     final messageBodies = <String, String>{
@@ -137,26 +131,21 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
         if (message.transactionId != null)
           message.transactionId!: message.messageBody,
     };
-    final candidates = plan == null
-        ? <Transaction>[]
-        : transactions
-              .where(
-                (t) => plan.matchesSalaryPayment(
-                  t,
-                  start,
-                  messageBody: messageBodies[t.id],
-                ),
-              )
-              .toList();
-    final explicit = candidates
-        .where(
-          (t) => isSalaryTransactionText(
-            '${t.merchantName ?? ''} ${t.notes ?? ''} ${t.notesAr ?? ''} ${messageBodies[t.id] ?? ''}',
-          ),
-        )
-        .toList();
-    final preferred = explicit.isEmpty ? candidates : explicit;
-    final salaryPayment = preferred.length == 1 ? preferred.single : null;
+    final workCalendar = await calendar?.call() ?? const EgyptWorkCalendar();
+    final resolved = active == null
+        ? null
+        : ResolveSalaryCycle(workCalendar)(
+            at: at,
+            active: active,
+            history: history,
+            transactions: transactions,
+            messages: messageBodies,
+          );
+    final plan = resolved?.plan;
+    final start = resolved?.start ?? DateTime(at.year, at.month, 1);
+    final end =
+        resolved?.endExclusive ?? DateTime(start.year, start.month + 1, 1);
+    final salaryPayment = resolved?.payment;
     var trackedItems = 0;
     for (
       var cursor = DateTime(start.year, start.month, 1);
@@ -227,29 +216,11 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       salaryMessageCount: salaryMessages,
       salaryMessageMinor: salaryMessageMinor,
       trackedItemCount: trackedItems,
-      salaryCandidateCount: preferred.length,
+      salaryCandidateCount: resolved?.candidates ?? 0,
+      predictedPayday: resolved?.predicted,
+      calendarEstimate: resolved?.estimate ?? false,
+      salaryOutsideWindow: resolved?.outsideWindow ?? false,
     );
-  }
-
-  Future<SalaryPlan?> _planForCycle(
-    String userId,
-    String cardId,
-    DateTime cycleStart,
-    SalaryPlan active,
-  ) async {
-    final history = await _records.list(_historyKind, userId: userId);
-    final candidates =
-        history
-            .map(SalaryPlan.fromJson)
-            .where(
-              (plan) =>
-                  plan.cardId == cardId &&
-                  !plan.effectiveFrom.isAfter(cycleStart),
-            )
-            .toList()
-          ..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
-    if (candidates.isNotEmpty) return candidates.first;
-    return active.effectiveFrom.isAfter(cycleStart) ? null : active;
   }
 
   static DateTime _cycleStart(DateTime value, int requestedDay) {
@@ -261,15 +232,6 @@ class LocalSalaryPlanRepository implements SalaryPlanRepository {
       previousMonth.year,
       previousMonth.month,
       _clampedDay(previousMonth.year, previousMonth.month, requestedDay),
-    );
-  }
-
-  static DateTime _nextCycleStart(DateTime start, int requestedDay) {
-    final next = DateTime(start.year, start.month + 1, 1);
-    return DateTime(
-      next.year,
-      next.month,
-      _clampedDay(next.year, next.month, requestedDay),
     );
   }
 

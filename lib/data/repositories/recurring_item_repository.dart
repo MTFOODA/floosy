@@ -145,7 +145,7 @@ class LocalRecurringItemRepository implements RecurringItemRepository {
     final item = await items.getItem(schedule.itemId);
     if (item?.userId != store.owner ||
         item!.isArchived ||
-        (schedule.enabled &&
+        ((schedule.enabled || schedule.cardId.isNotEmpty) &&
             await cards.getCardById(store.owner, schedule.cardId) == null)) {
       throw StateError('Item or payment source is unavailable');
     }

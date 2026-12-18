@@ -30,11 +30,13 @@ class ItemEditorResult {
 class ItemEditorDialog extends StatefulWidget {
   final Item? existing;
   final RecurringItem? existingSchedule;
+  final String? initialCardId;
   final Future<bool> Function()? requestReminderPermission;
   const ItemEditorDialog({
     super.key,
     this.existing,
     this.existingSchedule,
+    this.initialCardId,
     this.requestReminderPermission,
   });
   @override
@@ -62,6 +64,7 @@ class _ItemEditorDialogState extends State<ItemEditorDialog> {
   @override
   void initState() {
     super.initState();
+    schedule.cardId ??= widget.initialCardId;
     if (widget.requestReminderPermission == null) schedule.enabled = false;
   }
 

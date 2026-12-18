@@ -1,3 +1,5 @@
+import 'support/inert_finance_cubit.dart';
+import 'package:floosy/domain/entities/detected_card_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -74,6 +76,10 @@ void main() {
         final auth = AuthCubit(_Account());
         final items = ItemsCubit(_Items(), _Queries(), () => 'u', () {});
         items.clear(const ItemsSnapshot());
+        final finance = inertFinance(
+          card: DetectedCard(id: 'card-a', userId: 'u', last4: '1234'),
+        );
+        addTearDown(finance.close);
         final recurring = RecurringItemsCubit(
           null,
           () => 'u',
@@ -89,6 +95,7 @@ void main() {
               BlocProvider.value(value: auth),
               BlocProvider.value(value: items),
               BlocProvider.value(value: recurring),
+              BlocProvider.value(value: finance),
             ],
             child: MaterialApp(
               key: UniqueKey(),

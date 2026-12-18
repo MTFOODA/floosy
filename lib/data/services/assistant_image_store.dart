@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 import '../../domain/entities/generated_item_image.dart';
 import '../../domain/entities/item_model.dart';
+import '../../domain/entities/recurring_item.dart';
 import '../../domain/repositories/assistant_image_repository.dart';
 import '../../domain/repositories/item_repository.dart';
 import '../local/datasources/private_record_store.dart';
@@ -19,12 +20,19 @@ class LocalAssistantImageStore implements AssistantImageStore {
     String? nameAr,
     int? priceMinor,
     String? expectedImageReference,
+    String? cardId,
   }) => store.database.transaction(() async {
     void checkOwner() {
       if (store.owner != userId) throw StateError('Account changed');
     }
 
     checkOwner();
+    if (cardId != null) {
+      final card = await store.get('detected_cards', cardId);
+      if (card == null || card['user_id'] != userId) {
+        throw StateError('Item card is unavailable');
+      }
+    }
     var item = itemId == null ? null : await items.getItem(itemId);
     if (itemId != null &&
         (item == null ||
@@ -63,6 +71,12 @@ class LocalAssistantImageStore implements AssistantImageStore {
     final saved = await items.updateItem(
       item.copyWith(imageUrl: 'vault-media:$mediaId'),
     );
+    if (itemId == null && cardId != null) {
+      await store.put(
+        'recurring_items',
+        RecurringItem.cardAssignment(saved.id, cardId).toJson(),
+      );
+    }
     checkOwner();
     return saved;
   });

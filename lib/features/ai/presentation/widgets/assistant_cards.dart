@@ -101,6 +101,11 @@ class AssistantActionCard extends StatelessWidget {
       );
     } else if (name == 'create_item') {
       details.add(
+        message.card == null
+            ? l['itemsUnassigned']
+            : '${message.card!.bankName ?? ''} •••• ${message.card!.last4}',
+      );
+      details.add(
         (l.isArabic ? a['name_ar'] ?? a['name'] : a['name']) as String,
       );
       details.add(

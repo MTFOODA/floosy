@@ -183,6 +183,7 @@ class AppRuntime {
     () => finance.state.map((snapshot) => snapshot.card).value,
     refresh.refresh,
     onItemCommitted: items.applyCommittedItem,
+    onScheduleCommitted: recurringItems.applyCommittedSchedule,
     history: repositories.assistantHistory,
     preferences: repositories.preferences,
   );

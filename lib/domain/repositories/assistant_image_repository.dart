@@ -15,5 +15,6 @@ abstract interface class AssistantImageStore {
     String? nameAr,
     int? priceMinor,
     String? expectedImageReference,
+    String? cardId,
   });
 }

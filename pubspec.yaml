@@ -83,6 +83,7 @@ flutter:
   assets:
     - assets/banks/
     - assets/data/bank_sms_corpus.json
+    - assets/data/egypt_work_calendar.json
     - assets/translations/app_en.arb
     - assets/translations/app_ar.arb
     - assets/logo/floosy.png

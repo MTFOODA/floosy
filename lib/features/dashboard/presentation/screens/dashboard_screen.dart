@@ -108,7 +108,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final itemsAsync = userId != null
         ? context.watch<ItemsCubit>().state.map(
-            (data) => data.all.where((item) => !item.isArchived).toList(),
+            (data) => data
+                .forCard(
+                  financeAsync.value?.card?.id,
+                  context.watch<RecurringItemsCubit>().state.schedules,
+                )
+                .where((item) => !item.isArchived)
+                .toList(),
           )
         : null;
     final userName = profileAsync.value?.fullName ?? l['greetingFriend'];

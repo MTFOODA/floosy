@@ -85,6 +85,16 @@ class _ConfiguredSalaryCard extends StatelessWidget {
             _range(context, summary),
             style: const TextStyle(color: Colors.white60, fontSize: 11),
           ),
+          if (summary.predictedPayday case final DateTime day)
+            Text(
+              '${l['salaryPredictedPayday']}: ${day.year}/${day.month}/${day.day}${summary.calendarEstimate ? ' (${l['salaryCalendarEstimate']})' : ''}',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          if (summary.salaryOutsideWindow)
+            Text(
+              l['salaryLearnedCycle'],
+              style: const TextStyle(color: Color(0xFF72F2DE), fontSize: 12),
+            ),
           if (summary.salaryCandidateCount > 1)
             Text(
               l['salaryAmbiguousPayments'],

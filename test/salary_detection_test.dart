@@ -127,8 +127,8 @@ void main() {
       final current = await summary();
       expect(current.salaryMessageCount, 1);
       expect(current.salaryMinor, 199900);
-      expect(current.start, DateTime(2026, 12, 25));
-      expect((await summary(DateTime(2026, 12, 24))).hasSalaryEvidence, false);
+      expect(current.start, DateTime(2026, 12, 24));
+      expect((await summary(DateTime(2026, 12, 24))).hasSalaryEvidence, true);
       expect(
         await deps.transactionRepository.getTransactions(userId: 'u'),
         hasLength(1),
@@ -232,7 +232,7 @@ void main() {
         detection: const SalaryDetectionSettings(earlyPaymentDays: 0),
         effective: DateTime(2027, 1, 1),
       );
-      expect((await summary(DateTime(2027, 1, 2))).hasSalaryEvidence, false);
+      expect((await summary(DateTime(2027, 1, 2))).hasSalaryEvidence, true);
     },
   );
   test('month-end schedule clamps safely in February and leap years', () async {

@@ -911,6 +911,10 @@ void main() {
       expect(item.imageUrl, startsWith('vault-media:item-images/u/'));
       expect(item.nameAr, 'قهوة');
       expect(item.icon, 'coffee');
+      final assignment = (await dependencies.recurringItems.schedules()).single;
+      expect(assignment.itemId, item.id);
+      expect(assignment.cardId, card.id);
+      expect(assignment.enabled, false);
       final resolved = await dependencies.queries.resolveImage(item.imageUrl!);
       expect(resolved, 'data:image/png;base64,$_bitmap');
       expect(await records(), isEmpty);
@@ -919,6 +923,34 @@ void main() {
         await dependencies.itemRepository.getActiveItems('u'),
         hasLength(1),
       );
+    },
+  );
+  test(
+    'item image and card assignment roll back together when assignment cannot be stored',
+    () async {
+      await dependencies.appDatabase.customStatement(
+        "CREATE TRIGGER reject_item_card BEFORE INSERT ON private_records WHEN NEW.kind='recurring_items' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END",
+      );
+      await expectLater(
+        tools.execute(
+          'u',
+          AssistantOperation('create_item', {
+            'name': 'Tea',
+            'name_ar': 'شاي',
+            'price_minor': 5000,
+            'image_prompt': 'Tea cup',
+          }),
+          card,
+          image: _image(),
+        ),
+        throwsA(anything),
+      );
+      expect(await dependencies.itemRepository.getActiveItems('u'), isEmpty);
+      final media = await dependencies.appDatabase
+          .customSelect('SELECT COUNT(*) AS n FROM private_media')
+          .getSingle();
+      expect(media.read<int>('n'), 0);
+      expect(await records(), isEmpty);
     },
   );
 

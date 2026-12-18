@@ -1,4 +1,5 @@
 import '../entities/item_model.dart';
+import '../entities/recurring_item.dart';
 import '../repositories/item_repository.dart';
 import '../repositories/financial_queries_repository.dart';
 
@@ -14,6 +15,20 @@ class ItemsSnapshot {
   List<Item> get active => all
       .where((item) => item.isActive && !item.isArchived)
       .toList(growable: false);
+  List<Item> forCard(
+    String? cardId,
+    List<RecurringItem> assignments, {
+    bool unassigned = false,
+  }) {
+    final cards = {for (final a in assignments) a.itemId: a.cardId};
+    return all
+        .where(
+          (item) => unassigned
+              ? (cards[item.id] ?? '').isEmpty
+              : cardId != null && cards[item.id] == cardId,
+        )
+        .toList(growable: false);
+  }
 }
 
 class LoadItems {

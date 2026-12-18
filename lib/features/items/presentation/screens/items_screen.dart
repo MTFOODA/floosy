@@ -7,6 +7,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../routing/app_routes.dart';
 import '../cubit/recurring_items_cubit.dart';
+import '../../../dashboard/presentation/cubit/finance_cubit.dart';
 import '../widgets/item_management_actions.dart';
 import '../widgets/item_photo_card.dart';
 
@@ -22,6 +23,7 @@ class ItemsScreen extends StatefulWidget {
 }
 
 class _ItemsScreenState extends State<ItemsScreen> {
+  bool _unassigned = false;
   @override
   Widget build(BuildContext context) {
     final userId = context.watch<AuthCubit>().state.userId;
@@ -36,12 +38,23 @@ class _ItemsScreenState extends State<ItemsScreen> {
     }
 
     final itemsAsync = context.watch<ItemsCubit>().state.map(
-      (data) => data.all,
+      (data) => data.forCard(
+        context.watch<FinanceCubit>().state.value?.card?.id,
+        recurring.schedules,
+        unassigned: _unassigned,
+      ),
     );
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l['activeItems']),
+        title: Text(l[_unassigned ? 'itemsUnassigned' : 'activeItems']),
+        actions: [
+          IconButton(
+            tooltip: l['itemsUnassigned'],
+            onPressed: () => setState(() => _unassigned = !_unassigned),
+            icon: Icon(_unassigned ? Icons.link_off : Icons.link),
+          ),
+        ],
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () {

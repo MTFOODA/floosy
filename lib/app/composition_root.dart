@@ -1,4 +1,5 @@
 import '../data/services/fresh_start_service.dart';
+import '../data/services/egypt_work_calendar_service.dart';
 import '../data/repositories/credit_repayment_repository.dart';
 import 'package:http/http.dart' as http;
 import '../config/supabase_config.dart';
@@ -344,11 +345,16 @@ class AppDependencies {
     remoteDataSource: analyticsRemoteDataSource,
   );
   late final aiRepository = AIRepository(remoteDataSource: aiRemoteDataSource);
+  late final egyptWorkCalendar = EgyptWorkCalendarService(
+    _assistantHttp,
+    onChanged: () => onDataChanged(),
+  );
   late final salaryRepository = LocalSalaryPlanRepository(
     privateRecords,
     transactionRepository,
     smsMessageLocalDataSource,
     moneyLocalDataSource,
+    calendar: egyptWorkCalendar.latest,
   );
   late final MoneyRepository moneyRepository = MoneyRepository(
     remote: moneyRemoteDataSource,

@@ -1,4 +1,9 @@
 {
+  "itemsUnassigned": "عناصر غير مرتبطة بكارت",
+  "salaryPredictedPayday": "موعد الراتب المتوقع",
+  "salaryCalendarEstimate": "الإجازات غير المعلنة تقديرية",
+  "salaryLearnedCycle": "بدأت الدورة من تاريخ الراتب الفعلي المكتشف، حتى مع اختلافه عن الموعد المضبوط.",
+  "salaryEgyptCalendarHint": "يتابع تقويم مصر والجمعة والسبت تلقائيًا، ويتعلم من مواعيد رواتبك الفعلية. تبدأ الدورة عند وصول الراتب المكتشف.",
   "salaryPaymentPolicy": "سياسة صرف الراتب",
   "salaryFixedDay": "يوم ثابت كل شهر",
   "salaryDateRange": "فترة صرف خلال الشهر",

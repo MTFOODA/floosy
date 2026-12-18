@@ -124,6 +124,15 @@ class SalaryPlan {
     DateTime cycleStart, {
     String? messageBody,
   }) {
+    if (!matchesSalaryIdentity(transaction, messageBody: messageBody)) {
+      return false;
+    }
+    final date = transaction.transactionDate.toLocal();
+    return !date.isBefore(paymentWindowStart(cycleStart)) &&
+        date.isBefore(paymentWindowEndExclusive(cycleStart));
+  }
+
+  bool matchesSalaryIdentity(Transaction transaction, {String? messageBody}) {
     if (!autoDetectSalary ||
         transaction.cardId != cardId ||
         transaction.currency != 'EGP' ||
@@ -147,11 +156,8 @@ class SalaryPlan {
         !isSalaryTransactionText(text)) {
       return false;
     }
-    final date = transaction.transactionDate.toLocal();
-    return !date.isBefore(paymentWindowStart(cycleStart)) &&
-        date.isBefore(paymentWindowEndExclusive(cycleStart)) &&
-        (transaction.amountMinor - monthlySalaryMinor).abs() <=
-            detection.amountToleranceMinor;
+    return (transaction.amountMinor - monthlySalaryMinor).abs() <=
+        detection.amountToleranceMinor;
   }
 }
 
@@ -172,6 +178,9 @@ class SalaryCycleSummary {
   final int salaryMessageMinor;
   final int trackedItemCount;
   final int salaryCandidateCount;
+  final DateTime? predictedPayday;
+  final bool calendarEstimate;
+  final bool salaryOutsideWindow;
 
   const SalaryCycleSummary({
     required this.plan,
@@ -189,6 +198,9 @@ class SalaryCycleSummary {
     this.salaryMessageMinor = 0,
     this.trackedItemCount = 0,
     this.salaryCandidateCount = 0,
+    this.predictedPayday,
+    this.calendarEstimate = false,
+    this.salaryOutsideWindow = false,
   });
 
   int get salaryMinor => salaryMessageCount == 1

@@ -48,6 +48,22 @@ class RecurringItemsCubit extends Cubit<RecurringItemsState> {
     emit(const RecurringItemsState());
   }
 
+  void applyCommittedSchedule(RecurringItem schedule) {
+    if (isClosed) return;
+    emit(
+      RecurringItemsState(
+        schedules: [
+          ...state.schedules.where((s) => s.itemId != schedule.itemId),
+          schedule,
+        ],
+        pending: state.pending,
+        history: state.history,
+        action: state.action,
+        failed: state.failed,
+      ),
+    );
+  }
+
   void consumeAction() => emit(
     RecurringItemsState(
       schedules: state.schedules,
