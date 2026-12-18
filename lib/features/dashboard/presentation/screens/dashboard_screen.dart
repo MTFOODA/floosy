@@ -27,6 +27,8 @@ import '../../../../core/widgets/common/finance_panel.dart';
 import '../../../../routing/app_routes.dart';
 import '../widgets/card_selector_section.dart';
 import '../widgets/salary_cycle_card.dart';
+import '../../../investments/presentation/widgets/investment_home.dart';
+import '../../../investments/presentation/widgets/investment_quick_actions_fab.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -168,13 +170,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
                 _buildSummaryCards(summaryAsync, l),
                 const SizedBox(height: 24),
+                const InvestmentHomeSection(),
+                const SizedBox(height: 24),
                 _buildItemsSection(itemsAsync, l),
               ],
             ),
           ),
         ),
       ),
-      floatingActionButton: _buildFab(),
+      floatingActionButton: const InvestmentQuickActionsFab(),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
@@ -816,28 +820,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             purchasingId: _purchasingItemId,
           ),
       ],
-    );
-  }
-
-  Widget _buildFab() {
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: GestureDetector(
-        onTap: () {
-          logInfo('NAV_TARGET_ROUTE ${AppRoutes.items}');
-          context.push(AppRoutes.items);
-        },
-        child: Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            color: FloosyDesign.cyan,
-            shape: BoxShape.circle,
-            boxShadow: glowShadow(FloosyDesign.cyan, radius: 16, opacity: 0.3),
-          ),
-          child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
-        ),
-      ),
     );
   }
 }

@@ -12,6 +12,27 @@ import 'floosy_ai_avatar.dart';
 /// Premium bottom navigation shared across all main screens.
 /// 5 items: AI Agent, Transactions, Home (center), Analysis, Settings.
 class FloosyBottomNav extends StatefulWidget {
+  static void cancelPendingExit(BuildContext context) {
+    final state = context.findAncestorStateOfType<_FloosyBottomNavState>();
+    state?._exitTimer?.cancel();
+    if (state != null) state._exitTimer = null;
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+  }
+
+  static VoidCallback? installTransientBackHandler(
+    BuildContext context,
+    bool Function() handler,
+  ) {
+    final state = context.findAncestorStateOfType<_FloosyBottomNavState>();
+    if (state == null) return null;
+    state._dismissTransient = handler;
+    return () {
+      if (identical(state._dismissTransient, handler)) {
+        state._dismissTransient = null;
+      }
+    };
+  }
+
   final Widget child;
   const FloosyBottomNav({super.key, required this.child});
 
@@ -24,6 +45,7 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
   final _tabHistory = <String>[AppRoutes.dashboard];
   String? _lastTab, _backTarget;
   Timer? _exitTimer;
+  bool Function()? _dismissTransient;
   @override
   void dispose() {
     _exitTimer?.cancel();
@@ -50,6 +72,11 @@ class _FloosyBottomNavState extends State<FloosyBottomNav> {
 
   void _back(String location) {
     if (ModalRoute.of(context)?.isCurrent == false) return;
+    if (_dismissTransient?.call() == true) {
+      _exitTimer?.cancel();
+      _exitTimer = null;
+      return;
+    }
     if (location != AppRoutes.dashboard) {
       if (_tabHistory.length > 1) _tabHistory.removeLast();
       final target = _tabHistory.isEmpty

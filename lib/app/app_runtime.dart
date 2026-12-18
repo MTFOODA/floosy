@@ -1,4 +1,6 @@
 import 'data_preparation_cubit.dart';
+import '../features/investments/presentation/cubit/investments_cubit.dart';
+import '../domain/entities/investment.dart';
 import '../features/credit/presentation/cubit/credit_repayments_cubit.dart';
 import '../features/items/presentation/cubit/recurring_items_cubit.dart';
 import 'package:uuid/uuid.dart';
@@ -112,6 +114,12 @@ class AppRuntime {
     () => locale.state.languageCode == 'ar',
     refresh.refresh,
   );
+  late final investments = InvestmentsCubit(
+    repositories.investments,
+    _userId,
+    () => locale.state.languageCode == 'ar',
+    refresh.refresh,
+  );
   Timer? _recurringTimer;
   Future<void>? _reloading;
   bool _reloadQueued = false;
@@ -122,6 +130,7 @@ class AppRuntime {
       _recurringTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         recurringItems.reload(synchronize: false);
         creditRepayments.reload();
+        investments.reload();
       });
     }
   }
@@ -259,10 +268,12 @@ class AppRuntime {
     items.clear(const ItemsSnapshot());
     recurringItems.clear();
     creditRepayments.clear();
+    investments.clear(const InvestmentSnapshot());
     _notificationRevocation = (() async {
       await repositories.bindNotificationUser?.call(null);
       await repositories.recurringItems?.cancelNotifications();
       await repositories.creditRepayments?.cancelNotifications();
+      await repositories.investments?.cancelNotifications();
     })().catchError((Object _) {});
     cards.clear(const []);
     profile.clear(null);
@@ -372,6 +383,7 @@ class AppRuntime {
     // asking the salary cubit which plan belongs to the current screen.
     await cards.reload();
     await creditRepayments.reload();
+    await investments.reload();
     await Future.wait([
       finance.reload(),
       items.reload(),
@@ -404,6 +416,7 @@ class AppRuntime {
       items,
       recurringItems,
       creditRepayments,
+      investments,
       profile,
       budgets,
       analytics,

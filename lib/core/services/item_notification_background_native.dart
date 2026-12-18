@@ -36,6 +36,8 @@ void itemNotificationBackground(NotificationResponse response) async {
   var arabic = true;
   try {
     final payload = jsonDecode(response.payload ?? '') as Map;
+    // Investment deposits always open a foreground review; no headless credit.
+    if (payload['investment'] != null) return;
     final creditAction = payload['credit_tracking'] == true;
     final id =
         (creditAction ? payload['record'] : payload['occurrence']) as String;

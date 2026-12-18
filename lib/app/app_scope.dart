@@ -96,6 +96,7 @@ class _AppScopeState extends State<AppScope> with WidgetsBindingObserver {
           BlocProvider.value(value: runtime.items),
           BlocProvider.value(value: runtime.recurringItems),
           BlocProvider.value(value: runtime.creditRepayments),
+          BlocProvider.value(value: runtime.investments),
           BlocProvider.value(value: runtime.profile),
           BlocProvider.value(value: runtime.budgets),
           BlocProvider.value(value: runtime.analytics),

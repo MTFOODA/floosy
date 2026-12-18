@@ -18,9 +18,11 @@ import '../domain/repositories/financial_assistant_repository.dart';
 import '../domain/repositories/assistant_image_repository.dart';
 import '../domain/repositories/assistant_history_repository.dart';
 import '../domain/repositories/credit_repayment_repository.dart';
+import '../domain/repositories/investment_repository.dart';
 
 /// Explicit injection seam shared by production and tests.
 class AppRepositories {
+  final InvestmentRepository? investments;
   final CreditRepaymentRepository? creditRepayments;
   final FinancialAssistantRepository? assistant;
   final AssistantHistoryRepository? assistantHistory;
@@ -46,6 +48,7 @@ class AppRepositories {
   final BankMappingsRepository mappings;
   final SalaryPlanRepository salary;
   const AppRepositories({
+    this.investments,
     this.creditRepayments,
     this.assistant,
     this.assistantHistory,

@@ -1,6 +1,7 @@
 import '../data/services/fresh_start_service.dart';
 import '../data/services/egypt_work_calendar_service.dart';
 import '../data/repositories/credit_repayment_repository.dart';
+import '../data/repositories/investment_repository.dart';
 import 'package:http/http.dart' as http;
 import '../config/supabase_config.dart';
 import '../data/repositories/financial_assistant_repository.dart';
@@ -149,6 +150,14 @@ class AppDependencies {
     moneyLocal: moneyLocalDataSource,
     notifications: itemNotifications,
     authorizeAction: notificationSession.authorize,
+  );
+  late final investments = LocalInvestmentRepository(
+    store: privateRecords,
+    cards: detectedCardRepository,
+    transactions: transactionRepository,
+    money: moneyRepository,
+    notifications: itemNotifications,
+    findTransaction: transactionLocalDataSource.getTransactionById,
   );
   late final notificationSession = NotificationSessionStore(appDatabase);
   late final biometrics = BiometricLockService();
@@ -376,6 +385,7 @@ class AppDependencies {
     final moneyRepo = moneyRepository;
     final detectedCardRepo = detectedCardRepository;
     return SMSTransactionProcessor(
+      investments: investments,
       creditRepayments: creditRepayments,
       settlementReviews: settlementReviews,
       exchangeService: EgpExchangeService(),
@@ -510,6 +520,7 @@ class AppDependencies {
     return UserProfileRepository(remoteDataSource: remote);
   })();
   AppRepositories repositories() => AppRepositories(
+    investments: investments,
     creditRepayments: creditRepayments,
     assistantHistory: LocalAssistantHistoryRepository(privateRecords),
     assistant: financialAssistant,

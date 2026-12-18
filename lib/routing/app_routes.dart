@@ -13,6 +13,7 @@ class AppRoutes {
   static const String transactionTrash = '/transactions/trash';
   static const String pocketCash = '/pocket-cash';
   static const String items = '/items';
+  static const String investments = '/investments';
   static const String notifications = '/notifications';
   static const String creditRepayments = '/credit-repayments';
   static const String budgets = '/budgets';

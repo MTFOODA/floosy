@@ -216,6 +216,12 @@ class SettingsScreen extends StatelessWidget {
           ),
           Divider(height: 1, color: context.fc.borderSubtle),
           _SettingsRow(
+            icon: Icons.account_balance_outlined,
+            label: l['investmentsTitle'],
+            onTap: () => GoRouter.of(context).push(AppRoutes.investments),
+          ),
+          Divider(height: 1, color: context.fc.borderSubtle),
+          _SettingsRow(
             icon: Icons.dark_mode_outlined,
             label: l['theme'],
             trailing: Switch(
@@ -290,8 +296,11 @@ class SettingsScreen extends StatelessWidget {
                 .isNotEmpty,
             onTap: () => context.push(AppRoutes.notifications),
           ),
-          _SettingsRow(icon: Icons.event_repeat_rounded, label: l['creditRepaymentTracking'],
-            onTap: () => context.push(AppRoutes.creditRepayments)),
+          _SettingsRow(
+            icon: Icons.event_repeat_rounded,
+            label: l['creditRepaymentTracking'],
+            onTap: () => context.push(AppRoutes.creditRepayments),
+          ),
           Divider(height: 1, color: context.fc.borderSubtle),
           _SettingsRow(
             icon: Icons.shield_outlined,

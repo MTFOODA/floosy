@@ -76,7 +76,9 @@ class _FloosyAppState extends State<FloosyApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _router.router.go(
-          runtime.creditRepayments.state.action == null
+          runtime.recurringItems.state.action?.action == 'investment'
+              ? AppRoutes.investments
+              : runtime.creditRepayments.state.action == null
               ? AppRoutes.notifications
               : AppRoutes.creditRepayments,
         );

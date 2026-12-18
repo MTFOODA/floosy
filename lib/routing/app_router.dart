@@ -21,6 +21,8 @@ import '../features/transactions/presentation/screens/transaction_trash_screen.d
 import '../features/transactions/presentation/screens/add_transaction_screen.dart';
 import '../features/pocket_cash/presentation/screens/pocket_cash_screen.dart';
 import '../features/items/presentation/screens/items_screen.dart';
+import '../features/investments/presentation/screens/investments_screen.dart';
+import '../domain/entities/investment.dart';
 import '../features/notifications/presentation/screens/notifications_screen.dart';
 import '../features/budgets/presentation/screens/budgets_screen.dart';
 import '../features/analytics/presentation/screens/analytics_screen.dart';
@@ -77,6 +79,16 @@ class AppRouterController {
       },
       routes: [
         GoRoute(
+          path: AppRoutes.investments,
+          builder: (context, state) => InvestmentsScreen(
+            initialKind: switch (state.uri.queryParameters['kind']) {
+              'certificate' => InvestmentKind.certificate,
+              'deposit' => InvestmentKind.deposit,
+              _ => null,
+            },
+          ),
+        ),
+        GoRoute(
           path: AppRoutes.splash,
           builder: (context, state) => const SplashScreen(),
         ),
@@ -129,7 +141,10 @@ class AppRouterController {
           path: AppRoutes.detectedCards,
           builder: (context, state) => const DetectedCardsScreen(),
         ),
-        GoRoute(path: AppRoutes.creditRepayments, builder: (context, state) => const CreditRepaymentsScreen()),
+        GoRoute(
+          path: AppRoutes.creditRepayments,
+          builder: (context, state) => const CreditRepaymentsScreen(),
+        ),
         GoRoute(
           path: AppRoutes.pocketCash,
           builder: (context, state) => const PocketCashScreen(),

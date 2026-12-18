@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../../domain/entities/investment.dart';
+import '../../domain/repositories/investment_repository.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -16,6 +18,7 @@ import '../utils/money_formatter.dart';
 import 'item_notification_background.dart';
 import '../../domain/entities/credit_repayment.dart';
 import '../../domain/repositories/credit_repayment_repository.dart';
+part 'investment_notification_adapter.dart';
 
 abstract interface class ItemNotifications {
   Stream<ItemNotificationAction> get actions;
@@ -32,7 +35,8 @@ abstract interface class ItemNotifications {
 
 /// Bodies open the inbox; buttons and inline replies use the OS background callback.
 class ItemNotificationService
-    implements ItemNotifications, CreditNotifications {
+    with InvestmentNotificationAdapter
+    implements ItemNotifications, CreditNotifications, InvestmentNotifications {
   final _creditActions = StreamController<CreditNotificationAction>.broadcast();
   CreditNotificationAction? _creditLaunch;
   @override
@@ -51,11 +55,24 @@ class ItemNotificationService
     Future<Directory> Function()? thumbnailDirectory,
   }) : thumbnailDirectory = thumbnailDirectory ?? getTemporaryDirectory;
   final Map<String, Future<String?>> _thumbnails = {};
+  @override
   final _plugin = FlutterLocalNotificationsPlugin();
+  Future<void> _notificationQueue = Future.value();
+  @override
+  Future<T> _serializeNotifications<T>(Future<T> Function() action) {
+    final result = _notificationQueue.then((_) => action());
+    _notificationQueue = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return result;
+  }
+
   final _actions = StreamController<ItemNotificationAction>.broadcast();
   Future<void>? _initializing;
   ItemNotificationAction? _launch;
   bool? _lastArabic;
+  @override
   bool get _supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -72,6 +89,18 @@ class ItemNotificationService
   void _response(NotificationResponse response, {bool launch = false}) {
     try {
       final payload = jsonDecode(response.payload ?? '') as Map;
+      if (payload['investment'] is String) {
+        final action = ItemNotificationAction(
+          payload['investment'] as String,
+          'investment',
+        );
+        if (launch) {
+          _launch = action;
+        } else {
+          _actions.add(action);
+        }
+        return;
+      }
       if (payload['credit_tracking'] == true) {
         final action = CreditNotificationAction(
           payload['record'] as String,
@@ -100,6 +129,7 @@ class ItemNotificationService
     }
   }
 
+  @override
   Future<void> _initialize() => _initializing ??= () async {
     tzdata.initializeTimeZones();
     if (!_supported) return;
@@ -311,6 +341,12 @@ class ItemNotificationService
   Future<void> reconcile(
     List<ItemOccurrence> occurrences, {
     required bool arabic,
+  }) => _serializeNotifications(
+    () => _reconcileItems(occurrences, arabic: arabic),
+  );
+  Future<void> _reconcileItems(
+    List<ItemOccurrence> occurrences, {
+    required bool arabic,
   }) async {
     await _initialize();
     if (!_supported) return;
@@ -327,7 +363,10 @@ class ItemNotificationService
           AndroidFlutterLocalNotificationsPlugin
         >();
     final exact = await android?.canScheduleExactNotifications() == true;
-    for (final o in occurrences) {
+    final budget = defaultTargetPlatform == TargetPlatform.iOS
+        ? (64 - pending.where((p) => p.id < 0).length).clamp(0, 64)
+        : 400;
+    for (final o in occurrences.take(budget)) {
       if (existing.contains(o.notificationId) && _lastArabic == arabic) {
         continue;
       }
@@ -422,6 +461,11 @@ class ItemNotificationService
   Future<bool> reconcileCredit(
     List<CreditNotificationSpec> desired, {
     required bool arabic,
+  }) =>
+      _serializeNotifications(() => _reconcileCredit(desired, arabic: arabic));
+  Future<bool> _reconcileCredit(
+    List<CreditNotificationSpec> desired, {
+    required bool arabic,
   }) async {
     await _initialize();
     if (!_supported) return false;
@@ -430,7 +474,14 @@ class ItemNotificationService
       for (final request in pending) request.id: request.payload,
     };
     final budget = defaultTargetPlatform == TargetPlatform.iOS
-        ? (64 - pending.where((p) => p.id >= 0).length).clamp(0, 64)
+        ? (64 -
+                  pending
+                      .where(
+                        (p) =>
+                            p.id >= 0 || p.id <= investmentNotificationCeiling,
+                      )
+                      .length)
+              .clamp(0, 64)
         : 400;
     var count = 0;
     final scheduled = <int>{};
@@ -527,8 +578,17 @@ class ItemNotificationService
       }
     }
     for (final id in {
-      ...pending.where((p) => p.id < 0).map((p) => p.id),
-      ...active.where((p) => p.id != null && p.id! < 0).map((p) => p.id!),
+      ...pending
+          .where((p) => p.id < 0 && p.id > investmentNotificationCeiling)
+          .map((p) => p.id),
+      ...active
+          .where(
+            (p) =>
+                p.id != null &&
+                p.id! < 0 &&
+                p.id! > investmentNotificationCeiling,
+          )
+          .map((p) => p.id!),
     }) {
       if (!scheduled.contains(id)) await _plugin.cancel(id);
     }
@@ -543,8 +603,17 @@ class ItemNotificationService
     final pending = await _plugin.pendingNotificationRequests();
     final active = await _plugin.getActiveNotifications();
     for (final id in {
-      ...pending.where((p) => p.id < 0).map((p) => p.id),
-      ...active.where((p) => p.id != null && p.id! < 0).map((p) => p.id!),
+      ...pending
+          .where((p) => p.id < 0 && p.id > investmentNotificationCeiling)
+          .map((p) => p.id),
+      ...active
+          .where(
+            (p) =>
+                p.id != null &&
+                p.id! < 0 &&
+                p.id! > investmentNotificationCeiling,
+          )
+          .map((p) => p.id!),
     }) {
       await _plugin.cancel(id);
     }
