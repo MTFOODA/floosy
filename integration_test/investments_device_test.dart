@@ -315,7 +315,7 @@ void main() {
         await enter('investment-principal', '5000');
         await enter('investment-return', '20.12');
         await enter('investment-term', '7');
-        tester.testTextInput.hide();
+        FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         final unit = find.byKey(const ValueKey('investment-term-unit-deposit'));
         await tester.ensureVisible(unit);
